@@ -254,7 +254,7 @@ def run_register_tiles(message: dict, murfey_db: SQLModelSession) -> dict[str, b
         int(message["session_id"]),
         {
             tile_id: GridSquareParameters(**tile_params)
-            for tile_id, tile_params in message["tile_group"]
+            for tile_id, tile_params in message["tile_group"].items()
         },
         murfey_db,
     )
