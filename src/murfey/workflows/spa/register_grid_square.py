@@ -235,7 +235,6 @@ def register_tiles(
         # Tiles get registered in murfey and ispyb as grid squares
         # Attached to Atlas with type "Tilescan"
         register_grid_square(session_id, tile_id, tile_params, murfey_db, is_tile=True)
-    murfey_db.close()
     return {"success": True}
 
 
