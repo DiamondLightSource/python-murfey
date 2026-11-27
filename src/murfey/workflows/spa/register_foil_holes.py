@@ -299,12 +299,13 @@ class RegisterFoilHolesParameters(BaseModel):
     foil_hole_group: dict[int, FoilHoleParameters]
 
 
-def run(message: dict, murfey_db: SQLModelSession) -> list[int | None] | None:
+def run(message: dict, murfey_db: SQLModelSession) -> dict[str, bool]:
     # Validate incoming message with Pydantic model
     register_foil_holes_params = RegisterFoilHolesParameters(**message)
-    return register_foil_holes(
+    foil_hole_ids = register_foil_holes(
         register_foil_holes_params.session_id,
         register_foil_holes_params.gs_name,
         register_foil_holes_params.foil_hole_group,
         murfey_db,
     )
+    return {"success": True if foil_hole_ids else False}
