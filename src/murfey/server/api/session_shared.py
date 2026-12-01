@@ -11,11 +11,9 @@ import murfey.server.prometheus as prom
 from murfey.util import safe_run, sanitise, secure_path
 from murfey.util.config import get_machine_config
 from murfey.util.db import (
-    DataCollection,
     DataCollectionGroup,
     FoilHole,
     GridSquare,
-    ProcessingJob,
     RsyncInstance,
     Session as MurfeySession,
 )
@@ -23,7 +21,11 @@ from murfey.util.db import (
 logger = logging.getLogger("murfey.server.api.session_shared")
 
 
-def remove_session_by_id(session_id: int, db):
+def remove_session_by_id(session_id: int, db: SQLModelSession):
+    """
+    Helper function to remove all the Prometheus metrics and database rows associated
+    with the specified session ID.
+    """
     session = db.exec(select(MurfeySession).where(MurfeySession.id == session_id)).one()
     sessions_for_visit = db.exec(
         select(MurfeySession).where(MurfeySession.visit == session.visit)
@@ -74,18 +76,11 @@ def remove_session_by_id(session_id: int, db):
                 args=(session.instrument_name, ri.source, session.visit),
                 label="skipped_files",
             )
-    collected_ids = db.exec(
-        select(DataCollectionGroup, DataCollection, ProcessingJob)
-        .where(DataCollectionGroup.session_id == session_id)
-        .where(DataCollection.dcg_id == DataCollectionGroup.id)
-        .where(ProcessingJob.dc_id == DataCollection.id)
-    ).all()
-    for c in collected_ids:
-        safe_run(
-            prom.preprocessed_movies.remove,
-            args=(session.instrument_name, c[2].id),
-            label="preprocessed_movies",
-        )
+            safe_run(
+                prom.preprocessed_movies.remove,
+                args=(session.instrument_name, ri.source, session.visit),
+                label="preprocessed_movies",
+            )
     db.delete(session)
     db.commit()
     logger.debug(f"Successfully removed session {session_id} from database")

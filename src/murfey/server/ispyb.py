@@ -499,7 +499,7 @@ class TransportManager:
                 foil_hole_parameters.readout_area_x
                 / foil_hole_parameters.thumbnail_size_x
             )
-        return FoilHole
+        return foil_hole
 
     def do_update_foil_holes(
         self,

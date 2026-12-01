@@ -30,11 +30,9 @@ def run(
             .where(Atlas.atlas_type == message["atlas_type"])
         ).one_or_none()
     ):
-        atlas_murfey.atlas_image = message["atlas"] or atlas_murfey.image
+        atlas_murfey.atlas_image = message["atlas"] or atlas_murfey.atlas_image
         atlas_murfey.cassette_slot = message["sample"] or atlas_murfey.cassette_slot
-        atlas_murfey.pixel_size = (
-            message["atlas_pixel_size"] or atlas_murfey.atlas_pixel_size
-        )
+        atlas_murfey.pixel_size = message["atlas_pixel_size"] or atlas_murfey.pixel_size
 
         murfey.server._transport_object.do_update_atlas(
             dcg_id=message["dcgid"],

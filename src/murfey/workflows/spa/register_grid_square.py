@@ -2,6 +2,7 @@ import logging
 from pathlib import Path
 
 from PIL import Image
+from pydantic import BaseModel
 from sqlalchemy import desc
 from sqlmodel import Session as SQLModelSession, select
 
@@ -234,27 +235,38 @@ def register_tiles(
         # Tiles get registered in murfey and ispyb as grid squares
         # Attached to Atlas with type "Tilescan"
         register_grid_square(session_id, tile_id, tile_params, murfey_db, is_tile=True)
-    murfey_db.close()
     return {"success": True}
+
+
+class RegisterGridSquareParameters(BaseModel):
+    session_id: int
+    gsid: int
+    grid_square_params: GridSquareParameters
 
 
 def run_register_grid_square(
     message: dict, murfey_db: SQLModelSession
 ) -> dict[str, bool]:
+    # Validate incoming message using model
+    register_grid_square_params = RegisterGridSquareParameters(**message)
     return register_grid_square(
-        int(message["session_id"]),
-        message["gsid"],
-        GridSquareParameters(**message["grid_square_params"]),
+        register_grid_square_params.session_id,
+        register_grid_square_params.gsid,
+        register_grid_square_params.grid_square_params,
         murfey_db,
     )
 
 
+class RegisterTilesParameters(BaseModel):
+    session_id: int
+    tile_group: dict[int, GridSquareParameters]
+
+
 def run_register_tiles(message: dict, murfey_db: SQLModelSession) -> dict[str, bool]:
+    # Validate incoming message against Pydantic dictionary
+    register_tiles_params = RegisterTilesParameters(**message)
     return register_tiles(
-        int(message["session_id"]),
-        {
-            tile_id: GridSquareParameters(**tile_params)
-            for tile_id, tile_params in message["tile_group"]
-        },
+        register_tiles_params.session_id,
+        register_tiles_params.tile_group,
         murfey_db,
     )

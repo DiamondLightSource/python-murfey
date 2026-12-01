@@ -2,6 +2,7 @@ import logging
 from pathlib import Path
 
 from PIL import Image
+from pydantic import BaseModel
 from sqlalchemy.exc import NoResultFound
 from sqlmodel import Session as SQLModelSession, select
 
@@ -292,10 +293,19 @@ def register_foil_holes(
     return hole_ids
 
 
-def run(message: dict, murfey_db: SQLModelSession) -> list[int | None] | None:
-    return register_foil_holes(
-        int(message["session_id"]),
-        message["gs_name"],
-        {fhid: FoilHoleParameters(**fhp) for fhid, fhp in message["foil_hole_group"]},
+class RegisterFoilHolesParameters(BaseModel):
+    session_id: int
+    gs_name: int
+    foil_hole_group: dict[int, FoilHoleParameters]
+
+
+def run(message: dict, murfey_db: SQLModelSession) -> dict[str, bool]:
+    # Validate incoming message with Pydantic model
+    register_foil_holes_params = RegisterFoilHolesParameters(**message)
+    foil_hole_ids = register_foil_holes(
+        register_foil_holes_params.session_id,
+        register_foil_holes_params.gs_name,
+        register_foil_holes_params.foil_hole_group,
         murfey_db,
     )
+    return {"success": True if foil_hole_ids else False}
