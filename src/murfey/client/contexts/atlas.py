@@ -215,6 +215,7 @@ class AtlasContext(Context):
             source = _get_source(transferred_file, environment)
             atlas_jpg_glob = list(transferred_file.parent.glob("Atlas_*.jpg"))
 
+            tile_pix_positions = {}
             if source:
                 atlas_destination_folder = _atlas_destination(
                     environment,
