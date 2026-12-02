@@ -211,26 +211,36 @@ class AtlasContext(Context):
                 logger.info("Unable to read grid square locations from Atlas.dm")
                 return
 
-            try:
-                tile_pix_positions = get_tile_atlas_positions(transferred_file, sample)
-            except KeyError:
-                logger.info("Unable to read tile locations from Atlas.dm")
-                return
-
             # Make sure a dcg is requested before doing grid squares
             source = _get_source(transferred_file, environment)
             atlas_jpg_glob = list(transferred_file.parent.glob("Atlas_*.jpg"))
 
             if source:
+                atlas_destination_folder = _atlas_destination(
+                    environment,
+                    source,
+                    Path(self._machine_config.get("rsync_basepath", "")),
+                )
                 if atlas_jpg_glob:
                     atlas_jpg = atlas_jpg_glob[0]
-                    transferred_atlas: str | Path = _atlas_destination(
-                        environment,
-                        source,
-                        Path(self._machine_config.get("rsync_basepath", "")),
-                    ) / atlas_jpg.relative_to(source.parent)
+                    transferred_atlas: str | Path = (
+                        atlas_destination_folder / atlas_jpg.relative_to(source.parent)
+                    )
                 else:
                     transferred_atlas = ""
+
+                try:
+                    tile_destination = (
+                        atlas_destination_folder
+                        / transferred_file.parent.relative_to(source.parent)
+                    )
+                    tile_pix_positions = get_tile_atlas_positions(
+                        transferred_file, sample, tile_destination
+                    )
+                except KeyError:
+                    logger.info("Unable to read tile locations from Atlas.dm")
+                    return
+
                 for atlas_type in ["ROI", "Tilescan"]:
                     # Register atlas for both tiles and grid squares
                     capture_post(
