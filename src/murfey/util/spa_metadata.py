@@ -49,7 +49,9 @@ def foil_hole_from_file(f: Path) -> int:
     return int(f.name.split("_")[1])
 
 
-def get_tile_atlas_positions(xml_path: Path, sample: int) -> dict[str, dict]:
+def get_tile_atlas_positions(
+    xml_path: Path, sample: int, tile_destination: Path
+) -> dict[str, dict]:
     with open(xml_path, "r") as dm:
         atlas_data = xmltodict.parse(dm.read())
     tile_info = atlas_data["AtlasSessionXml"]["Atlas"]["TilesEfficient"]["_items"][
@@ -62,11 +64,17 @@ def get_tile_atlas_positions(xml_path: Path, sample: int) -> dict[str, dict]:
                 "tag": str(xml_path.parent),
                 "sample": sample,
                 "image": str(
-                    xml_path.parent
+                    tile_destination
                     / (tile["TileImageReference"]["a:BaseFileName"]["#text"] + ".jpg")
                 ),
-                "x_location": int(float(tile["AtlasPixelPosition"]["a:x"])),
-                "y_location": int(float(tile["AtlasPixelPosition"]["a:y"])),
+                "x_location": int(
+                    float(tile["AtlasPixelPosition"]["a:x"])
+                    + float(tile["AtlasPixelPosition"]["a:width"]) / 2
+                ),
+                "y_location": int(
+                    float(tile["AtlasPixelPosition"]["a:y"])
+                    + float(tile["AtlasPixelPosition"]["a:height"]) / 2
+                ),
                 "x_stage_position": float(tile["StagePosition"]["a:X"]) * 1e9,
                 "y_stage_position": float(tile["StagePosition"]["a:Y"]) * 1e9,
                 "width": int(float(tile["AtlasPixelPosition"]["a:width"])),
