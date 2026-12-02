@@ -17,4 +17,4 @@ def test_generate_password(capsys, tmp_path):
     run()
     captured = capsys.readouterr()
     f = Fernet(crypto_key)
-    assert len(f.decrypt(captured.out).decode()) == 32
+    assert len(f.decrypt(captured.out.strip()).decode()) == 32
