@@ -67,8 +67,14 @@ def get_tile_atlas_positions(
                     tile_destination
                     / (tile["TileImageReference"]["a:BaseFileName"]["#text"] + ".jpg")
                 ),
-                "x_location": int(float(tile["AtlasPixelPosition"]["a:x"])),
-                "y_location": int(float(tile["AtlasPixelPosition"]["a:y"])),
+                "x_location": int(
+                    float(tile["AtlasPixelPosition"]["a:x"])
+                    + float(tile["AtlasPixelPosition"]["a:width"]) / 2
+                ),
+                "y_location": int(
+                    float(tile["AtlasPixelPosition"]["a:y"])
+                    + float(tile["AtlasPixelPosition"]["a:height"]) / 2
+                ),
                 "x_stage_position": float(tile["StagePosition"]["a:X"]) * 1e9,
                 "y_stage_position": float(tile["StagePosition"]["a:Y"]) * 1e9,
                 "width": int(float(tile["AtlasPixelPosition"]["a:width"])),
