@@ -122,7 +122,7 @@ def insert_foil_holes(
         logger.error("Expeye json decode failed")
         return None
     try:
-        return {fh["foilHoleLabel"]: fh["foilHoleId"] for fh in result}
+        return {int(fh["foilHoleLabel"]): fh["foilHoleId"] for fh in result}
     except Exception:
         logger.error(f"Expeye foil hole insert failed with {result}")
         return None
@@ -166,7 +166,7 @@ def update_foil_holes(
     except json.JSONDecodeError:
         return None
     try:
-        return {fh["foilHoleLabel"]: fh["foilHoleId"] for fh in result}
+        return {int(fh["foilHoleLabel"]): fh["foilHoleId"] for fh in result}
     except Exception:
         logger.error(f"Expeye foil hole update failed with {result}")
         return None
