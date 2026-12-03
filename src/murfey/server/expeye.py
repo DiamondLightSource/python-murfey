@@ -76,7 +76,7 @@ def update_atlas(atlas_id: int, atlas_parameters: AtlasParameters):
         logger.error("Expeye json decode failed")
         return None
     if not result.get("atlasId"):
-        logger.error(f"Expeye atlas insert failed with {result}")
+        logger.error(f"Expeye atlas update failed with {result}")
         return None
     return result["atlasId"]
 
@@ -104,7 +104,7 @@ def insert_foil_holes(
             y_location = int(fhp.y_location * scale_factor) if fhp.y_location else None
         foil_holes.append(
             {
-                "foilHoleLabel": fhp.name,
+                "foilHoleLabel": str(fhp.name),
                 "foilHoleImage": fhp.image,
                 "pixelLocationX": x_location,
                 "pixelLocationY": y_location,
@@ -118,8 +118,13 @@ def insert_foil_holes(
     response = post(f"grid-squares/{grid_square_id}/foil-holes", json=foil_holes)
     try:
         result = response.json()
-        return {fh["foilHoleLabel"]: fh["foilHoleId"] for fh in result}
     except json.JSONDecodeError:
+        logger.error("Expeye json decode failed")
+        return None
+    try:
+        return {fh["foilHoleLabel"]: fh["foilHoleId"] for fh in result}
+    except Exception:
+        logger.error(f"Expeye foil hole insert failed with {result}")
         return None
 
 
@@ -158,6 +163,10 @@ def update_foil_holes(
     response = patch(f"grid-squares/{grid_square_id}/foil-holes", json=foil_holes)
     try:
         result = response.json()
-        return {fh["foilHoleLabel"]: fh["foilHoleId"] for fh in result}
     except json.JSONDecodeError:
+        return None
+    try:
+        return {fh["foilHoleLabel"]: fh["foilHoleId"] for fh in result}
+    except Exception:
+        logger.error(f"Expeye foil hole update failed with {result}")
         return None
