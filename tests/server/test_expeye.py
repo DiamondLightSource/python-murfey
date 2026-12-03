@@ -56,7 +56,7 @@ def test_insert_foil_holes(mock_post):
             }
             for fh_name in [1001, 2002]
         ],
-        headers={"Authorization": "access_token expeye"},
+        headers={"Authorization": "Bearer expeye"},
     )
     expeye.EXPEYE_TOKEN = ""
 
@@ -113,6 +113,6 @@ def test_update_foil_holes(mock_patch):
             }
             for fhid, fh_name in zip([3, 4], [1001, 2002])
         ],
-        headers={"Authorization": "access_token expeye"},
+        headers={"Authorization": "Bearer expeye"},
     )
     expeye.EXPEYE_TOKEN = ""

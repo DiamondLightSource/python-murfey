@@ -23,7 +23,7 @@ def post(url: str, json: dict | list | None = None) -> requests.Response:
     return requests.post(
         f"{EXPEYE_URL}/{url}",
         json=json or {},
-        headers={"Authorization": f"access_token {EXPEYE_TOKEN}"},
+        headers={"Authorization": f"Bearer {EXPEYE_TOKEN}"},
     )
 
 
@@ -31,16 +31,17 @@ def patch(url: str, json: dict | list | None = None) -> requests.Response:
     return requests.patch(
         f"{EXPEYE_URL}/{url}",
         json=json or {},
-        headers={"Authorization": f"access_token {EXPEYE_TOKEN}"},
+        headers={"Authorization": f"Bearer {EXPEYE_TOKEN}"},
     )
 
 
 def insert_atlas(dcgid: int, atlas_parameters: AtlasParameters):
     atlas_json = {
-        "image": atlas_parameters.image,
+        "atlasImage": atlas_parameters.image,
         "pixelSize": atlas_parameters.pixel_size,
         "cassetteSlot": atlas_parameters.cassette_slot,
         "mode": atlas_parameters.mode,
+        "atlasType": atlas_parameters.atlas_type,
     }
     for column_name in colour_columns:
         atlas_json[column_name] = getattr(atlas_parameters, column_name)
@@ -54,10 +55,11 @@ def insert_atlas(dcgid: int, atlas_parameters: AtlasParameters):
 
 def update_atlas(dcgid: int, atlas_id: int, atlas_parameters: AtlasParameters):
     atlas_json = {
-        "image": atlas_parameters.image,
+        "atlasImage": atlas_parameters.image,
         "pixelSize": atlas_parameters.pixel_size,
         "cassetteSlot": atlas_parameters.cassette_slot,
         "mode": atlas_parameters.mode,
+        "atlasType": atlas_parameters.atlas_type,
     }
     for column_name in colour_columns:
         atlas_json[column_name] = getattr(atlas_parameters, column_name)
