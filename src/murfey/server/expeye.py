@@ -44,16 +44,21 @@ def insert_atlas(dcgid: int, atlas_parameters: AtlasParameters):
         "atlasType": atlas_parameters.atlas_type,
     }
     for column_name in colour_columns:
-        atlas_json[column_name] = getattr(atlas_parameters, column_name)
+        if colour_present := getattr(atlas_parameters, column_name):
+            atlas_json[column_name] = colour_present
     response = post(f"data-groups/{dcgid}/atlas", json=atlas_json)
     try:
         result = response.json()
-        return result["atlasId"]
     except json.JSONDecodeError:
+        logger.error("Expeye json decode failed")
         return None
+    if not result.get("atlasId"):
+        logger.error(f"Expeye atlas insert failed with {result}")
+        return None
+    return result["atlasId"]
 
 
-def update_atlas(dcgid: int, atlas_id: int, atlas_parameters: AtlasParameters):
+def update_atlas(atlas_id: int, atlas_parameters: AtlasParameters):
     atlas_json = {
         "atlasImage": atlas_parameters.image,
         "pixelSize": atlas_parameters.pixel_size,
@@ -62,13 +67,18 @@ def update_atlas(dcgid: int, atlas_id: int, atlas_parameters: AtlasParameters):
         "atlasType": atlas_parameters.atlas_type,
     }
     for column_name in colour_columns:
-        atlas_json[column_name] = getattr(atlas_parameters, column_name)
+        if colour_present := getattr(atlas_parameters, column_name):
+            atlas_json[column_name] = colour_present
     response = patch(f"atlas/{atlas_id}", json=atlas_json)
     try:
         result = response.json()
-        return result["atlasId"]
     except json.JSONDecodeError:
+        logger.error("Expeye json decode failed")
         return None
+    if not result.get("atlasId"):
+        logger.error(f"Expeye atlas insert failed with {result}")
+        return None
+    return result["atlasId"]
 
 
 def insert_foil_holes(
