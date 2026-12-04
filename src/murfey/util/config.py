@@ -13,7 +13,14 @@ from urllib.parse import quote
 
 import requests
 import yaml
-from pydantic import BaseModel, ConfigDict, RootModel, ValidationInfo, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    RootModel,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings
 
 try:
@@ -72,6 +79,7 @@ class MachineConfig(BaseModel):  # type: ignore
     data_directories: list[Path] = []
     create_directories: list[str] = ["atlas"]
     analyse_created_directories: list[str] = []
+    analyse_created_subdirectories: list[str] = []
     gain_reference_directory: Optional[Path] = None
     eer_fractionation_file_template: str = ""
     single_data_directory: bool = False
@@ -187,6 +195,25 @@ class MachineConfig(BaseModel):  # type: ignore
             return int(value, 8)
         # Return value as-is otherwise
         return value
+
+    @model_validator(mode="after")
+    def no_dir_overlap(self):
+        """
+        Checks that 'analyse_created_directories' and 'analyse_created_subdirectories'
+        do not overlap, as this will lead to issues when creating the Analyser,
+        DirWatcher, and Rsyncer threads.
+
+        """
+        if overlap := list(
+            set(self.analyse_created_directories).intersection(
+                set(self.analyse_created_subdirectories)
+            )
+        ):
+            raise ValueError(
+                "Directory names are present in both 'analyse_created_directories' "
+                f"and 'analyse_created_subdirectories':\n{overlap}"
+            )
+        return self
 
 
 @lru_cache(maxsize=1)
