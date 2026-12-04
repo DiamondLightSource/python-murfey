@@ -77,12 +77,12 @@ class MachineConfig(BaseModel):  # type: ignore
 
     # Client side directory setup -----------------------------------------------------
     data_directories: list[Path] = []
+    single_data_directory: bool = False
     create_directories: list[str] = ["atlas"]
     analyse_created_directories: list[str] = []
     analyse_created_subdirectories: list[str] = []
     gain_reference_directory: Optional[Path] = None
     eer_fractionation_file_template: str = ""
-    single_data_directory: bool = False
 
     # Data transfer setup -------------------------------------------------------------
     # General setup

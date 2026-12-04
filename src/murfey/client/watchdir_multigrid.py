@@ -24,7 +24,7 @@ class MultigridDirWatcher(Observer):
         self._seen_dirs: List[Path] = []
         self.thread = threading.Thread(
             name=f"MultigridDirWatcher {self._basepath}",
-            target=self._process,
+            target=self._process_in_thread,
             daemon=True,
         )
         # Toggleable settings
@@ -90,73 +90,87 @@ class MultigridDirWatcher(Observer):
                 )
                 self._seen_dirs.append(directory)
 
-    def _process(self):
+    def _process_in_thread(self):
+        """
+        Class function that will be called by executed by the '_thread' attribute.
+        It will run '_process' continuously until '_stopping' is set to True, upon
+        which it will inform its listeners that it is done.
+
+        """
         while not self._stopping:
-            for d in self._basepath.glob("*"):
-                if d.name.startswith("New folder"):
-                    self._seen_dirs.append(d)
-                elif d.name in self._machine_config["create_directories"]:
-                    if (
-                        d.is_dir()
-                        and d in self._machine_config["analyse_created_subdirectories"]
-                    ):
-                        # Process sub-directories and mark as seen
-                        for sd in d.glob("*"):
-                            if sd.is_dir() and sd not in self._seen_dirs:
-                                self.notify(
-                                    sd,
-                                    use_suggested_path=False,
-                                    analyse=self._analyse,
-                                    tag="atlas",
-                                )
-                                self._seen_dirs.append(sd)
-                    elif d.is_dir() and d not in self._seen_dirs:
-                        # Process directory and mark as seen
-                        self.notify(
-                            d,
-                            use_suggested_path=False,
-                            analyse=(
-                                (
-                                    d.name
-                                    in self._machine_config[
-                                        "analyse_created_directories"
-                                    ]
-                                )
-                                if self._analyse
-                                else False
-                            ),
-                            tag="atlas",
-                        )
-                        self._seen_dirs.append(d)
-                else:
-                    # hack for tomo multigrid metadata structure
-                    sample_dirs = list(d.glob("Sample*"))
-                    if d.is_dir() and len(sample_dirs):
-                        for sample in sample_dirs:
-                            if (sample / "Session.dm").is_file():
-                                # Transfer only folders where a tomo session exists
-                                if sample not in self._seen_dirs:
-                                    self._handle_metadata(
-                                        sample,
-                                        extra_directory=f"metadata_{sample.parent.name}_{sample.name}",
-                                    )
-                                self._handle_fractions(
-                                    sample.parent.parent.parent
-                                    / f"{sample.parent.name}_{sample.name}",
-                                )
-
-                    elif self._machine_config["single_data_directory"]:
-                        if d.is_dir() and d not in self._seen_dirs:
-                            self._handle_metadata(
-                                d, extra_directory=f"{d.name}", limited=False
-                            )
-
-                    else:
-                        if d.is_dir() and d not in self._seen_dirs:
-                            self._handle_metadata(
-                                d, extra_directory=f"metadata_{d.name}"
-                            )
-                        self._handle_fractions(d.parent.parent / d.name)
+            self._process()
             time.sleep(15)
-
         self.notify(final=True)
+
+    def _process(self):
+        """
+        Helper function that will watch the directory assigned to the class for the
+        appearance of new folders. It will then notify its listeners to start file
+        watcher, transfer and analysis threads based on how the following keys are
+        configured in the machine config:
+            - create_directories
+            - analyse_created_directories
+            - analyse_created_subdirectories
+            - single_data_directory
+        """
+        for d in self._basepath.glob("*"):
+            if d.name.startswith("New folder"):
+                self._seen_dirs.append(d)
+            elif d.name in self._machine_config["create_directories"]:
+                if (
+                    d.is_dir()
+                    and d in self._machine_config["analyse_created_subdirectories"]
+                ):
+                    # Process sub-directories and mark as seen
+                    for sd in d.glob("*"):
+                        if sd.is_dir() and sd not in self._seen_dirs:
+                            self.notify(
+                                sd,
+                                use_suggested_path=False,
+                                analyse=self._analyse,
+                                tag="atlas",
+                            )
+                            self._seen_dirs.append(sd)
+                elif d.is_dir() and d not in self._seen_dirs:
+                    # Process directory and mark as seen
+                    self.notify(
+                        d,
+                        use_suggested_path=False,
+                        analyse=(
+                            (
+                                d.name
+                                in self._machine_config["analyse_created_directories"]
+                            )
+                            if self._analyse
+                            else False
+                        ),
+                        tag="atlas",
+                    )
+                    self._seen_dirs.append(d)
+            else:
+                # hack for tomo multigrid metadata structure
+                sample_dirs = list(d.glob("Sample*"))
+                if d.is_dir() and len(sample_dirs):
+                    for sample in sample_dirs:
+                        if (sample / "Session.dm").is_file():
+                            # Transfer only folders where a tomo session exists
+                            if sample not in self._seen_dirs:
+                                self._handle_metadata(
+                                    sample,
+                                    extra_directory=f"metadata_{sample.parent.name}_{sample.name}",
+                                )
+                            self._handle_fractions(
+                                sample.parent.parent.parent
+                                / f"{sample.parent.name}_{sample.name}",
+                            )
+
+                elif self._machine_config["single_data_directory"]:
+                    if d.is_dir() and d not in self._seen_dirs:
+                        self._handle_metadata(
+                            d, extra_directory=f"{d.name}", limited=False
+                        )
+
+                else:
+                    if d.is_dir() and d not in self._seen_dirs:
+                        self._handle_metadata(d, extra_directory=f"metadata_{d.name}")
+                    self._handle_fractions(d.parent.parent / d.name)
