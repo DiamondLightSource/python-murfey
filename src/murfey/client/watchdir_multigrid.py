@@ -96,7 +96,22 @@ class MultigridDirWatcher(Observer):
                 if d.name.startswith("New folder"):
                     self._seen_dirs.append(d)
                 elif d.name in self._machine_config["create_directories"]:
-                    if d.is_dir() and d not in self._seen_dirs:
+                    if (
+                        d.is_dir()
+                        and d in self._machine_config["analyse_created_subdirectories"]
+                    ):
+                        # Process sub-directories and mark as seen
+                        for sd in d.glob("*"):
+                            if sd.is_dir() and sd not in self._seen_dirs:
+                                self.notify(
+                                    sd,
+                                    use_suggested_path=False,
+                                    analyse=self._analyse,
+                                    tag="atlas",
+                                )
+                                self._seen_dirs.append(sd)
+                    elif d.is_dir() and d not in self._seen_dirs:
+                        # Process directory and mark as seen
                         self.notify(
                             d,
                             use_suggested_path=False,
