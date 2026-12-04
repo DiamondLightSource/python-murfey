@@ -197,18 +197,27 @@ class MachineConfig(BaseModel):  # type: ignore
         return value
 
     @model_validator(mode="after")
-    def no_dir_overlap(self):
+    def validate_analyse_created_dirs_and_subdirs(self):
         """
-        Checks that 'analyse_created_directories' and 'analyse_created_subdirectories'
-        do not overlap, as this will lead to issues when creating the Analyser,
-        DirWatcher, and Rsyncer threads.
+        Checks that 'create_directories', 'analyse_created_directories', and
+        'analyse_created_subdirectories' are internally consistent. The values
+        for the 'analyse_...' fields should be present in 'create_directories'
+        and the two 'analyse_...' fields should have mutually exclusive contents.
+        """
+        # Convert them all into sets for comparison
+        create_dirs = set(self.create_directories)
+        analyse_dirs = set(self.analyse_created_directories)
+        analyse_subdirs = set(self.analyse_created_subdirectories)
 
-        """
-        if overlap := list(
-            set(self.analyse_created_directories).intersection(
-                set(self.analyse_created_subdirectories)
+        # Check if 'analyse...' fields are a subset of 'create_directories'
+        if diff := (list(analyse_dirs.union(analyse_subdirs).difference(create_dirs))):
+            raise ValueError(
+                "There are values in 'analyse_created_directories' and "
+                "'analyse_created_subdirectories' missing from 'create_directories':\n"
+                f"{diff}"
             )
-        ):
+        # Check if 'analyse...' fields have overlapping values
+        if overlap := list(analyse_dirs.intersection(analyse_subdirs)):
             raise ValueError(
                 "Directory names are present in both 'analyse_created_directories' "
                 f"and 'analyse_created_subdirectories':\n{overlap}"
