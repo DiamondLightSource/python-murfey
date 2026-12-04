@@ -79,8 +79,8 @@ def test_run_update(
     # Run the function and check the results and calls made
     result = run(message, mock_murfey_db)
     mock_transport_object.do_update_atlas.assert_called_once_with(
-        dcg_id=1,
         atlas_id=1,
+        atlas_type="ROI",
         atlas_image=message["atlas"],
         pixel_size=message["atlas_pixel_size"],
         slot=message["sample"],

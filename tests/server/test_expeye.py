@@ -44,7 +44,7 @@ def test_insert_foil_holes(mock_post):
         "http://expeye:1000/grid-squares/1/foil-holes",
         json=[
             {
-                "foilHoleLabel": fh_name,
+                "foilHoleLabel": str(fh_name),
                 "foilHoleImage": "/path/to/image",
                 "pixelLocationX": 1,
                 "pixelLocationY": -1,

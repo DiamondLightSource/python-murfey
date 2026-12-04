@@ -363,8 +363,8 @@ def _register_dcg_and_atlas(
                 .where(MurfeyDB.Atlas.atlas_type == "ROI")
             ).one()
             transport_object.do_update_atlas(
-                dcg_id=dcg_entry.id,
                 atlas_id=atlas.id,
+                atlas_type="ROI",
                 atlas_image=atlas_path,
                 pixel_size=atlas_pixel_size,
                 slot=dcg_entry.sample,

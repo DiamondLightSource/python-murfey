@@ -213,8 +213,8 @@ class TransportManager:
 
     def do_update_atlas(
         self,
-        dcg_id: int,
         atlas_id: int,
+        atlas_type: str,
         atlas_image: str,
         pixel_size: float,
         slot: int | None,
@@ -227,12 +227,13 @@ class TransportManager:
                 pixel_size=pixel_size,
                 cassette_slot=slot,
                 mode=collection_mode,
+                atlas_type=atlas_type,
             )
             if colour_flags:
                 for column_name, value in colour_flags.items():
                     if column_name in colour_columns:
                         setattr(atlas_parameters, column_name, value)
-            expeye_response = expeye.update_atlas(dcg_id, atlas_id, atlas_parameters)
+            expeye_response = expeye.update_atlas(atlas_id, atlas_parameters)
             if expeye_response is None:
                 return {"success": False, "return_value": None}
             return {"success": True, "return_value": expeye_response}

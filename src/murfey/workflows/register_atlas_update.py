@@ -35,8 +35,8 @@ def run(
         atlas_murfey.pixel_size = message["atlas_pixel_size"] or atlas_murfey.pixel_size
 
         murfey.server._transport_object.do_update_atlas(
-            dcg_id=message["dcgid"],
             atlas_id=atlas_murfey.id,
+            atlas_type=message["atlas_type"],
             atlas_image=message["atlas"],
             pixel_size=message["atlas_pixel_size"],
             slot=message["sample"],
