@@ -52,10 +52,9 @@ def insert_atlas(dcgid: int, atlas_parameters: AtlasParameters):
     except json.JSONDecodeError:
         logger.error("Expeye json decode failed")
         return None
-    if not result.get("atlasId"):
+    if result.get("atlasId") is None:
         logger.error(f"Expeye atlas insert failed with {result}")
-        return None
-    return result["atlasId"]
+    return result.get("atlasId")
 
 
 def update_atlas(atlas_id: int, atlas_parameters: AtlasParameters):
@@ -75,10 +74,9 @@ def update_atlas(atlas_id: int, atlas_parameters: AtlasParameters):
     except json.JSONDecodeError:
         logger.error("Expeye json decode failed")
         return None
-    if not result.get("atlasId"):
+    if result.get("atlasId") is None:
         logger.error(f"Expeye atlas update failed with {result}")
-        return None
-    return result["atlasId"]
+    return result.get("atlasId")
 
 
 def insert_foil_holes(
