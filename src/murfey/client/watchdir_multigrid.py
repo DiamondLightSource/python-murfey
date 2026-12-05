@@ -119,7 +119,7 @@ class MultigridDirWatcher(Observer):
             elif d.name in self._machine_config["create_directories"]:
                 if (
                     d.is_dir()
-                    and d in self._machine_config["analyse_created_subdirectories"]
+                    and d.name in self._machine_config["analyse_created_subdirectories"]
                 ):
                     # Process sub-directories and mark as seen
                     for sd in d.glob("*"):
