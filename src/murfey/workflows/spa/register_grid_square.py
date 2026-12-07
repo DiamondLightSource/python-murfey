@@ -240,8 +240,7 @@ def register_tiles(
 
 class RegisterGridSquareParameters(BaseModel):
     session_id: int
-    gsid: int
-    grid_square_params: GridSquareParameters
+    grid_square_group: dict[int, GridSquareParameters]
 
 
 def run_register_grid_square(
@@ -249,12 +248,17 @@ def run_register_grid_square(
 ) -> dict[str, bool]:
     # Validate incoming message using model
     register_grid_square_params = RegisterGridSquareParameters(**message)
-    return register_grid_square(
-        register_grid_square_params.session_id,
-        register_grid_square_params.gsid,
-        register_grid_square_params.grid_square_params,
-        murfey_db,
-    )
+    for (
+        gsid,
+        grid_square_params,
+    ) in register_grid_square_params.grid_square_group.items():
+        register_grid_square(
+            register_grid_square_params.session_id,
+            gsid,
+            grid_square_params,
+            murfey_db,
+        )
+    return {"success": True}
 
 
 class RegisterTilesParameters(BaseModel):
