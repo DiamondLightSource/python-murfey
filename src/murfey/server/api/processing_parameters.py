@@ -74,6 +74,7 @@ def set_session_processing_parameters(
     if (
         proc_params.eer_fractionation_file
         and Path(proc_params.eer_fractionation_file).is_file()
+        and proc_params.eer_fractionation
     ):
         # If we already have an eer fractionation file, make an updated one
         old_eer_path = Path(proc_params.eer_fractionation_file)
