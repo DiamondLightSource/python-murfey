@@ -38,9 +38,10 @@ def determine_default_destination(
     destination: str,
     environment: MurfeyInstanceEnvironment,
     token: str,
-    touch: bool = False,
+    dir_depth: int = 0,  # 0: current directory, 1: include 1 parent, etc.
     extra_directory: str = "",
     use_suggested_path: bool = True,
+    touch: bool = False,
 ) -> str:
     if not destination or not visit:
         raise ValueError(f"No destination ({destination}) or visit ({visit}) supplied")
@@ -61,7 +62,7 @@ def determine_default_destination(
             f"Source is the same as the base path {secure_path(source.absolute())}"
         )
 
-    _default = f"{destination}/{visit}/{source.name}"
+    _default = f"{destination}/{visit}/{'/'.join(source.parts[-(dir_depth + 1) :])}"
     if use_suggested_path:
         with global_env_lock:
             if source.name == "Images-Disc1":

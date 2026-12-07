@@ -213,6 +213,7 @@ class MultigridController:
     def _start_rsyncer_multigrid(
         self,
         source: Path,
+        dir_depth: int = 0,
         extra_directory: str = "",
         use_suggested_path: bool = True,
         destination_overrides: Optional[Dict[Path, str]] = None,
@@ -252,9 +253,10 @@ class MultigridController:
                     self._environment.default_destinations[source],
                     self._environment,
                     self.token,
-                    touch=True,
+                    dir_depth=dir_depth,
                     extra_directory=extra_directory,
                     use_suggested_path=use_suggested_path,
+                    touch=True,
                 )
         self._environment.sources.append(source)
         self._start_rsyncer(
