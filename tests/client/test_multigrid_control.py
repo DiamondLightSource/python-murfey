@@ -1,6 +1,9 @@
+import time
 from datetime import datetime
+from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
 from pytest_mock import MockerFixture
 
 from murfey.client.multigrid_control import MultigridController
@@ -84,4 +87,90 @@ def test_multigrid_controller_initialises(
         router_name="session_control.router",
         function_name="get_current_timestamp",
         token="",
+    )
+
+
+@pytest.mark.parametrize(
+    "test_params",
+    (  # Relative path | Directory depth
+        ("images/grid_1", 1),
+        ("images", 0),
+    ),
+)
+def test_start_rsyncer_multigrid_created_dirs_and_subdirs(
+    mocker: MockerFixture, tmp_path: Path, test_params: tuple[str, int]
+):
+    # Unpack test params
+    relative_path, dir_depth = test_params
+
+    visit_dir = tmp_path / visit_name
+    source = visit_dir / relative_path
+    tag = relative_path.split("/")[0]
+
+    # Set up mock values
+    murfey_url = "https://murfey.com"
+
+    # Mock the machine config
+    rsync_url = "123.456.789.0"
+    rsync_module = "data"
+    software_versions: dict[str, str] = {}
+    data_required_substrings: dict[str, dict[str, list[str]]] = {}
+    data_transfer_enabled = True
+    machine_config_json = {
+        "rsync_url": rsync_url,
+        "rsync_module": rsync_module,
+        "software_versions": software_versions,
+        "data_required_substrings": data_required_substrings,
+        "data_transfer_enabled": data_transfer_enabled,
+    }
+    mocker.patch(
+        "murfey.client.multigrid_control.get_machine_config_client",
+        return_value=machine_config_json,
+    )
+
+    # Mock the server time request
+    mock_get_timestamp_response = MagicMock()
+    mock_get_timestamp_response.json.return_value = {
+        "timestamp": time.time(),
+    }
+    mocker.patch(
+        "murfey.client.multigrid_control.capture_get",
+        return_value=mock_get_timestamp_response,
+    )
+
+    # Mock the GET request for the machine config
+    mock_get = mocker.patch("murfey.client.destinations.capture_get")
+    mock_get().json.return_value = {"data_directories": [str(tmp_path)]}
+
+    # Initialise the controller and check that its attributes are as expected
+    controller = MultigridController(
+        sources=[],
+        visit=visit_name,
+        instrument_name=instrument_name,
+        session_id=session_id,
+        murfey_url=murfey_url,
+    )
+    # Mock the '_start_rsyncer' function
+    controller._start_rsyncer = MagicMock()
+
+    # Run 'start_rsyncer_multigrid'
+    controller._start_rsyncer_multigrid(
+        source=source,
+        dir_depth=dir_depth,
+        use_suggested_path=False,
+        analyse=True,
+        tag=tag,
+    )
+
+    # Check that the attributes were updated as expected
+    assert source in controller._environment.sources
+    controller._start_rsyncer.assert_called_once_with(
+        source,
+        f"{datetime.now().year}/{visit_name}/{relative_path}/",
+        analyse=True,
+        remove_files=False,
+        tag=tag,
+        limited=False,
+        transfer=data_transfer_enabled,
+        restarted=False,
     )

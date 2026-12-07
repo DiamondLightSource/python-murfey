@@ -231,7 +231,7 @@ def test_determine_default_destinations_short_path(mock_post, mock_get):
         ("images", 0, "images/"),
     ),
 )
-def test_determine_default_destinations_clem_workflow(
+def test_determine_default_destinations_dir_depth(
     test_params: tuple[str, int, str],
     mocker: MockerFixture,
     tmp_path: Path,
