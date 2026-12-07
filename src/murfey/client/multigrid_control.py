@@ -54,20 +54,18 @@ class MultigridController:
     visit_end_time: Optional[datetime] = None
 
     def __post_init__(self):
-        machine_data = capture_get(
-            base_url=self.murfey_url,
-            router_name="session_control.router",
-            function_name="machine_info_by_instrument",
-            token=self.token,
+        self._machine_config = get_machine_config_client(
+            self.murfey_url,
+            self.token,
             instrument_name=self.instrument_name,
-        ).json()
-        self.rsync_url = machine_data.get("rsync_url", "")
-        self.rsync_module = machine_data.get("rsync_module", "data")
+        )
+        self.rsync_url = self._machine_config.get("rsync_url", "")
+        self.rsync_module = self._machine_config.get("rsync_module", "data")
         self._environment = MurfeyInstanceEnvironment(
             url=urlparse(self.murfey_url, allow_fragments=False),
             client_id=0,
             murfey_session=self.session_id,
-            software_versions=machine_data.get("software_versions", {}),
+            software_versions=self._machine_config.get("software_versions", {}),
             visit=self.visit,
             dose_per_frame=self.data_collection_parameters.get("dose_per_frame"),
             gain_ref=self.data_collection_parameters.get("gain_ref"),
@@ -75,11 +73,6 @@ class MultigridController:
             eer_fractionation=self.data_collection_parameters.get("eer_fractionation"),
             instrument_name=self.instrument_name,
             acquisition_uuid=self.acquisition_uuid,
-        )
-        self._machine_config = get_machine_config_client(
-            str(self._environment.url.geturl()),
-            self.token,
-            instrument_name=self._environment.instrument_name,
         )
         self._data_suffixes = (".mrc", ".tiff", ".tif", ".eer")
         self._data_substrings = [
@@ -225,13 +218,6 @@ class MultigridController:
         log.info(f"Starting multigrid rsyncer: {source}")
         log.debug(f"Analysis of {source} is {('enabled' if analyse else 'disabled')}")
         destination_overrides = destination_overrides or {}
-        machine_data = capture_get(
-            base_url=str(self._environment.url.geturl()),
-            router_name="session_control.router",
-            function_name="machine_info_by_instrument",
-            token=self.token,
-            instrument_name=self.instrument_name,
-        ).json()
         if destination_overrides.get(source):
             destination = (
                 destination_overrides[source]
@@ -266,7 +252,7 @@ class MultigridController:
             remove_files=remove_files,
             tag=tag,
             limited=limited,
-            transfer=machine_data.get("data_transfer_enabled", True),
+            transfer=self._machine_config.get("data_transfer_enabled", True),
             restarted=str(source) in self.rsync_restarts,
         )
 
