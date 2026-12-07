@@ -126,9 +126,10 @@ class MultigridDirWatcher(Observer):
                         if sd.is_dir() and sd not in self._seen_dirs:
                             self.notify(
                                 sd,
+                                dir_depth=1,
                                 use_suggested_path=False,
                                 analyse=self._analyse,
-                                tag="atlas",
+                                tag=d.name,
                             )
                             self._seen_dirs.append(sd)
                 elif d.is_dir() and d not in self._seen_dirs:
@@ -144,7 +145,7 @@ class MultigridDirWatcher(Observer):
                             if self._analyse
                             else False
                         ),
-                        tag="atlas",
+                        tag=d.name,
                     )
                     self._seen_dirs.append(d)
             else:
