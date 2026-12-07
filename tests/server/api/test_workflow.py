@@ -165,7 +165,7 @@ def test_register_dc_group_processing_to_atlas(
         experiment_type_id=44,
         tag="/path/to/Sample10/Atlas",
         atlas_type="ROI",
-        atlas="/path/to/Sample10/Atlas/Atlas_2.jpg",
+        atlas="/path/to/Sample10/Atlas/Atlas_1.jpg",
         sample=10,
         atlas_pixel_size=1e-4,
     )
@@ -183,7 +183,7 @@ def test_register_dc_group_processing_to_atlas(
         {
             "register": "atlas_update",
             "atlas_type": "ROI",
-            "atlas": "/path/to/Sample10/Atlas/Atlas_2.jpg",
+            "atlas": "/path/to/Sample10/Atlas/Atlas_1.jpg",
             "sample": 10,
             "sample_registered": True,
             "atlas_pixel_size": 1e-4,
@@ -197,7 +197,7 @@ def test_register_dc_group_processing_to_atlas(
         {
             "register": "atlas_update",
             "atlas_type": "ROI",
-            "atlas": "/path/to/Sample10/Atlas/Atlas_2.jpg",
+            "atlas": "/path/to/Sample10/Atlas/Atlas_1.jpg",
             "sample": 10,
             "sample_registered": True,
             "atlas_pixel_size": 1e-4,
@@ -214,9 +214,9 @@ def test_register_dc_group_processing_to_atlas(
     second_new_dcg = murfey_db_session.exec(
         select(DataCollectionGroup).where(DataCollectionGroup.id == 1)
     ).one()
-    assert new_dcg.atlas == "/path/to/Sample10/Atlas/Atlas_2.jpg"
+    assert new_dcg.atlas == "/path/to/Sample10/Atlas/Atlas_1.jpg"
     assert new_dcg.atlas_pixel_size == 1e-4
-    assert second_new_dcg.atlas == "/path/to/Sample10/Atlas/Atlas_2.jpg"
+    assert second_new_dcg.atlas == "/path/to/Sample10/Atlas/Atlas_1.jpg"
     assert second_new_dcg.atlas_pixel_size == 1e-4
     # Check the tag of the data collection group was not updated
     assert new_dcg.tag != "/path/to/Sample10/Atlas"

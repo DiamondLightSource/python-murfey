@@ -187,6 +187,7 @@ def register_dc_group(
                 select(DataCollectionGroup)
                 .where(DataCollectionGroup.session_id == session_id)
                 .where(DataCollectionGroup.sample == dcg_params.sample)
+                .where(DataCollectionGroup.atlas == dcg_params.atlas)
             ).all()
         )
         and dcg_params.experiment_type_id == 44
@@ -301,6 +302,7 @@ def register_dc_group(
         select(DataCollectionGroup)
         .where(DataCollectionGroup.session_id == session_id)
         .where(DataCollectionGroup.sample == dcg_params.sample)
+        .where(DataCollectionGroup.atlas == dcg_params.atlas)
         .where(
             col(DataCollectionGroup.tag).contains(f"/Sample{dcg_params.sample}/Atlas")
         )
