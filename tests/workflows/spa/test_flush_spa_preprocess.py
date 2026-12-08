@@ -40,8 +40,8 @@ def test_register_grid_square_update_add_locations(
     )
 
     # Run the registration
-    flush_spa_preprocess.register_grid_square(
-        ExampleVisit.murfey_session_id, 101, new_parameters, murfey_db_session
+    flush_spa_preprocess.register_grid_squares(
+        ExampleVisit.murfey_session_id, {101: new_parameters}, murfey_db_session
     )
 
     # Check this would have updated ispyb
@@ -89,8 +89,8 @@ def test_register_grid_square_update_add_nothing(
     new_parameters = GridSquareParameters(tag="atlas_tag", sample=2)
 
     # Run the registration
-    flush_spa_preprocess.register_grid_square(
-        ExampleVisit.murfey_session_id, 101, new_parameters, murfey_db_session
+    flush_spa_preprocess.register_grid_squares(
+        ExampleVisit.murfey_session_id, {101: new_parameters}, murfey_db_session
     )
 
     # Check this would have updated ispyb
@@ -147,8 +147,8 @@ def test_register_grid_square_insert_with_ispyb(
     )
 
     # Run the registration
-    flush_spa_preprocess.register_grid_square(
-        ExampleVisit.murfey_session_id, 101, new_parameters, murfey_db_session
+    flush_spa_preprocess.register_grid_squares(
+        ExampleVisit.murfey_session_id, {101: new_parameters}, murfey_db_session
     )
 
     # Check this would have updated ispyb
