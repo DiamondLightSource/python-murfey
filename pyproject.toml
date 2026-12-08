@@ -32,7 +32,7 @@ classifiers = [
 dependencies = [
     "aiohttp",
     "defusedxml",                                      # For safely parsing XML files
-    "fastapi[standard-no-fastapi-cloud-cli]>=0.116.0",
+    "fastapi[standard-no-fastapi-cloud-cli]>=0.165.2",
     "pydantic>=2",
     "pydantic-settings",
     "python-jose",
