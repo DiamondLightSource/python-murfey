@@ -160,7 +160,7 @@ def handle_existing_squares(
 
     if murfey.server._transport_object:
         int_grid_square_ids: list[int] = [
-            gsid for gsid in grid_squares if gsid is not None
+            gsid for gsid in grid_square_ids if gsid is not None
         ]
         murfey.server._transport_object.do_update_grid_squares(
             int_grid_square_ids, grid_square_group
