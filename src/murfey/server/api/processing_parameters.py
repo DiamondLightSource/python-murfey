@@ -82,8 +82,7 @@ def set_session_processing_parameters(
             frac_data = old_frac_file.read()
         num_eer_frames = frac_data.split()[0]
         new_eer_path = (
-            old_eer_path.parent
-            / f"{old_eer_path.stem}_{datetime.now().isoformat()}.txt"
+            old_eer_path.parent / f"eer_fractionation_{datetime.now().isoformat()}.txt"
         )
         with open(new_eer_path, "w") as new_frac_file:
             new_frac_file.write(
