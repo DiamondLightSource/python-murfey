@@ -45,7 +45,7 @@ def test_register_grid_square_update_add_locations(
     )
 
     # Check this would have updated ispyb
-    mock_transport.do_update_grid_square.assert_called_with([1], {101: new_parameters})
+    mock_transport.do_update_grid_squares.assert_called_with([1], {101: new_parameters})
 
     # Confirm the database was updated
     grid_square_final_parameters = murfey_db_session.exec(select(GridSquare)).one()
