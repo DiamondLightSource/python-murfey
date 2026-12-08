@@ -38,10 +38,43 @@ def determine_default_destination(
     destination: str,
     environment: MurfeyInstanceEnvironment,
     token: str,
-    touch: bool = False,
+    dir_depth: int = 0,  # 0: current directory, 1: include 1 parent, etc.
     extra_directory: str = "",
     use_suggested_path: bool = True,
+    touch: bool = False,
 ) -> str:
+    """
+    Constructs the path relative to the Rsync module to transfer files to.
+
+    Parameters
+    ----------
+    visit: str
+        The visit name (e.g. "cm12345-6").
+    source: Path
+        The full directory path on the source to construct a destination folder for.
+    destination: str
+        The path relative to the Rsync module that all visits are transferred to. The
+        rest of the relative destination path is constructed and appended to this.
+    environment: MurfeyInstanceEnvironment
+        The MurfeyInstanceEnvironment class that stores session information.
+    token: str
+        The bearer token to forward along with requests.
+    dir_depth: int
+        The number of directory levels from the source path to append to the default
+        destination. The default value of 0 appends only the current directory, while 1
+        includes 1 parent directory, and so on.
+    extra_directory: str
+        An additional directory level to append to the destination.
+    use_suggessted_path: bool
+        This enables the default logic used to construct the destination paths for the
+        TEM, SXT, and cryo-SIM workflows. When enabled, files on the source side will
+        be transferred to 'raw...' folders on the destination, while metadata folders
+        will be renamed and nested under their corresponding 'raw...' folders.
+    touch: bool
+        Toggles whether to ensure the folder is created on the destination side. Used
+        only when 'use_suggested_path' is True.
+    """
+
     if not destination or not visit:
         raise ValueError(f"No destination ({destination}) or visit ({visit}) supplied")
     machine_data = capture_get(
@@ -61,7 +94,7 @@ def determine_default_destination(
             f"Source is the same as the base path {secure_path(source.absolute())}"
         )
 
-    _default = f"{destination}/{visit}/{source.name}"
+    _default = f"{destination}/{visit}/{'/'.join(source.parts[-(dir_depth + 1) :])}"
     if use_suggested_path:
         with global_env_lock:
             if source.name == "Images-Disc1":
