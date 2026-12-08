@@ -28,7 +28,7 @@ from murfey.util.spa_metadata import (
     grid_square_from_file,
 )
 from murfey.workflows.spa.register_foil_holes import register_foil_holes
-from murfey.workflows.spa.register_grid_square import register_grid_square
+from murfey.workflows.spa.register_grid_squares import register_grid_squares
 
 logger = logging.getLogger("murfey.workflows.spa.flush_spa_preprocess")
 
@@ -95,7 +95,7 @@ def _flush_position_analysis(
             image=gs.image,
         )
     # Insert or update this grid square in the database
-    register_grid_square(session_id, gs.id, grid_square_parameters, murfey_db)
+    register_grid_squares(session_id, {gs.id: grid_square_parameters}, murfey_db)
 
     # Find the foil hole info and register it
     foil_hole = foil_hole_from_file(movie_path)
