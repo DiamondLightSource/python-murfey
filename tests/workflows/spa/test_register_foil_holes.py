@@ -70,7 +70,7 @@ def test_register_foil_hole_add_and_update(mock_transport, murfey_db_session: Se
             thumbnail_size_y=512,
             pixel_size=1e-6,
             image="/path/to/image",
-            diameter=1.5,
+            diameter=1,
         )
         for i in range(1, 5)
     }
@@ -108,5 +108,6 @@ def test_register_foil_hole_add_and_update(mock_transport, murfey_db_session: Se
         assert final_foil_hole.thumbnail_size_x == 1024
         assert final_foil_hole.thumbnail_size_y == 512
         assert final_foil_hole.pixel_size == 1e-6
+        assert final_foil_hole.diameter == 1
         assert final_foil_hole.image == "/path/to/image"
         assert final_foil_hole.smartem_uuid is None
