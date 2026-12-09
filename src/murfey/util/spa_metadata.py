@@ -274,8 +274,8 @@ def foil_hole_data(xml_path: Path, foil_hole: int, grid_square: int) -> FoilHole
                 return FoilHoleInfo(
                     id=foil_hole,
                     grid_square_id=grid_square,
-                    x_location=float(pix["c:x"]),
-                    y_location=float(pix["c:y"]),
+                    x_location=int(float(pix["c:x"])),
+                    y_location=int(float(pix["c:y"])),
                     x_stage_position=float(stage["c:X"]),
                     y_stage_position=float(stage["c:Y"]),
                     readout_area_x=full_size[0] if image_path else None,
@@ -284,7 +284,7 @@ def foil_hole_data(xml_path: Path, foil_hole: int, grid_square: int) -> FoilHole
                     thumbnail_size_y=None,
                     pixel_size=float(pixel_size) if image_path else None,
                     image=str(image_path),
-                    diameter=diameter,
+                    diameter=int(diameter),
                 )
     elif image_path:
         return FoilHoleInfo(
