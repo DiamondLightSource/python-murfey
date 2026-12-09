@@ -284,7 +284,7 @@ def foil_hole_data(xml_path: Path, foil_hole: int, grid_square: int) -> FoilHole
                     thumbnail_size_y=None,
                     pixel_size=float(pixel_size) if image_path else None,
                     image=str(image_path),
-                    diameter=int(diameter),
+                    diameter=int(float(diameter)),
                 )
     elif image_path:
         return FoilHoleInfo(
