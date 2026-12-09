@@ -5,7 +5,7 @@ import requests
 
 from murfey.util.config import get_security_config
 from murfey.util.db import colour_columns
-from murfey.util.models import AtlasParameters, FoilHoleParameters
+from murfey.util.models import AtlasParameters, FoilHoleParameters, GridSquareParameters
 
 EXPEYE_TOKEN = get_security_config().expeye_token
 EXPEYE_URL = get_security_config().expeye_url
@@ -77,6 +77,18 @@ def update_atlas(atlas_id: int, atlas_parameters: AtlasParameters):
     if result.get("atlasId") is None:
         logger.error(f"Expeye atlas update failed with {result}")
     return result.get("atlasId")
+
+
+def insert_grid_squares(
+    atlas_id: int, grid_square_group: dict[int, GridSquareParameters]
+):
+    pass
+
+
+def update_grid_squares(
+    grid_square_ids: list[int], grid_square_group: dict[int, GridSquareParameters]
+):
+    pass
 
 
 def insert_foil_holes(

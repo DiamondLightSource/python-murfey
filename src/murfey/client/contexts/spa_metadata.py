@@ -208,27 +208,28 @@ class SPAMetadataContext(Context):
                         machine_config=self._machine_config,
                         token=self._token,
                     )
+                    gs_data_to_register = {}
                     for gs, pos_data in gs_pix_positions.items():
                         if pos_data:
-                            capture_post(
-                                base_url=str(environment.url.geturl()),
-                                router_name="session_control.spa_router",
-                                function_name="register_grid_square",
-                                token=self._token,
-                                instrument_name=environment.instrument_name,
-                                session_id=environment.murfey_session,
-                                gsid=int(gs),
-                                data={
-                                    "tag": dcg_tag,
-                                    "x_location": pos_data[0],
-                                    "y_location": pos_data[1],
-                                    "x_stage_position": pos_data[2],
-                                    "y_stage_position": pos_data[3],
-                                    "width": pos_data[4],
-                                    "height": pos_data[5],
-                                    "angle": pos_data[6],
-                                },
-                            )
+                            gs_data_to_register[int(gs)] = {
+                                "tag": dcg_tag,
+                                "x_location": pos_data[0],
+                                "y_location": pos_data[1],
+                                "x_stage_position": pos_data[2],
+                                "y_stage_position": pos_data[3],
+                                "width": pos_data[4],
+                                "height": pos_data[5],
+                                "angle": pos_data[6],
+                            }
+                    capture_post(
+                        base_url=str(environment.url.geturl()),
+                        router_name="session_control.spa_router",
+                        function_name="register_grid_squares",
+                        token=self._token,
+                        instrument_name=environment.instrument_name,
+                        session_id=environment.murfey_session,
+                        data=gs_data_to_register,
+                    )
 
         elif (
             transferred_file.suffix == ".dm"
@@ -275,19 +276,20 @@ class SPAMetadataContext(Context):
                 capture_post(
                     base_url=str(environment.url.geturl()),
                     router_name="session_control.spa_router",
-                    function_name="register_grid_square",
+                    function_name="register_grid_squares",
                     token=self._token,
                     instrument_name=environment.instrument_name,
                     session_id=environment.murfey_session,
-                    gsid=gs_name,
                     data={
-                        "tag": visitless_source,
-                        "readout_area_x": gs_info.readout_area_x,
-                        "readout_area_y": gs_info.readout_area_y,
-                        "thumbnail_size_x": gs_info.thumbnail_size_x,
-                        "thumbnail_size_y": gs_info.thumbnail_size_y,
-                        "pixel_size": gs_info.pixel_size,
-                        "image": str(image_path),
+                        gs_name: {
+                            "tag": visitless_source,
+                            "readout_area_x": gs_info.readout_area_x,
+                            "readout_area_y": gs_info.readout_area_y,
+                            "thumbnail_size_x": gs_info.thumbnail_size_x,
+                            "thumbnail_size_y": gs_info.thumbnail_size_y,
+                            "pixel_size": gs_info.pixel_size,
+                            "image": str(image_path),
+                        }
                     },
                 )
 

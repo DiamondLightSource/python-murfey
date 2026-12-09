@@ -40,12 +40,12 @@ def test_register_grid_square_update_add_locations(
     )
 
     # Run the registration
-    flush_spa_preprocess.register_grid_square(
-        ExampleVisit.murfey_session_id, 101, new_parameters, murfey_db_session
+    flush_spa_preprocess.register_grid_squares(
+        ExampleVisit.murfey_session_id, {101: new_parameters}, murfey_db_session
     )
 
     # Check this would have updated ispyb
-    mock_transport.do_update_grid_square.assert_called_with(1, new_parameters)
+    mock_transport.do_update_grid_squares.assert_called_with([1], {101: new_parameters})
 
     # Confirm the database was updated
     grid_square_final_parameters = murfey_db_session.exec(select(GridSquare)).one()
@@ -89,12 +89,12 @@ def test_register_grid_square_update_add_nothing(
     new_parameters = GridSquareParameters(tag="atlas_tag", sample=2)
 
     # Run the registration
-    flush_spa_preprocess.register_grid_square(
-        ExampleVisit.murfey_session_id, 101, new_parameters, murfey_db_session
+    flush_spa_preprocess.register_grid_squares(
+        ExampleVisit.murfey_session_id, {101: new_parameters}, murfey_db_session
     )
 
     # Check this would have updated ispyb
-    mock_transport.do_update_grid_square.assert_called_with(1, new_parameters)
+    mock_transport.do_update_grid_squares.assert_called_with([1], {101: new_parameters})
 
     # Confirm the database was not updated
     grid_square_final_parameters = murfey_db_session.exec(select(GridSquare)).one()
@@ -147,12 +147,12 @@ def test_register_grid_square_insert_with_ispyb(
     )
 
     # Run the registration
-    flush_spa_preprocess.register_grid_square(
-        ExampleVisit.murfey_session_id, 101, new_parameters, murfey_db_session
+    flush_spa_preprocess.register_grid_squares(
+        ExampleVisit.murfey_session_id, {101: new_parameters}, murfey_db_session
     )
 
     # Check this would have updated ispyb
-    mock_transport.do_insert_grid_square.assert_called_with(90, 101, new_parameters)
+    mock_transport.do_insert_grid_squares.assert_called_with(90, {101: new_parameters})
 
     # Confirm the database entry was made
     grid_square_final_parameters = murfey_db_session.exec(select(GridSquare)).one()

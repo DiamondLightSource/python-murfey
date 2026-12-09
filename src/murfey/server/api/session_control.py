@@ -474,21 +474,21 @@ def register_tiles(
         )
 
 
-@spa_router.post("/sessions/{session_id}/grid_square/{gsid}")
-def register_grid_square(
+@spa_router.post("/sessions/{session_id}/grid_squares")
+def register_grid_squares(
     session_id: MurfeySessionID,
-    gsid: int,
-    grid_square_params: GridSquareParameters,
+    grid_square_group: dict[int, GridSquareParameters],
     db=murfey_db,
 ):
     if murfey.server._transport_object:
         murfey.server._transport_object.send(
             murfey.server._transport_object.feedback_queue,
             {
-                "register": "spa.register_grid_square",
+                "register": "spa.register_grid_squares",
                 "session_id": session_id,
-                "gsid": gsid,
-                "grid_square_params": grid_square_params.model_dump(),
+                "grid_square_group": {
+                    k: v.model_dump() for k, v in grid_square_group.items()
+                },
             },
         )
 

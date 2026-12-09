@@ -150,7 +150,7 @@ def test_atlas_context_dm(mock_capture_post, tmp_path):
     assert context._machine_config.get("rsync_basepath") == "/base"
     context.post_transfer(atlas_dm, environment=env)
 
-    assert mock_capture_post.call_count == 8
+    assert mock_capture_post.call_count == 5
     for atlas_type in ["ROI", "Tilescan"]:
         mock_capture_post.assert_any_call(
             base_url="http://localhost:8000",
@@ -173,21 +173,23 @@ def test_atlas_context_dm(mock_capture_post, tmp_path):
     mock_capture_post.assert_any_call(
         base_url="http://localhost:8000",
         router_name="session_control.spa_router",
-        function_name="register_grid_square",
+        function_name="register_grid_squares",
         token="token",
         instrument_name="m01",
         session_id=1,
-        gsid=101,
         data={
-            "tag": str(atlas_dm.parent),
-            "sample": 2,
-            "x_location": 1200,
-            "y_location": 1500,
-            "x_stage_position": 2e9,
-            "y_stage_position": 3e9,
-            "width": 130,
-            "height": 560,
-            "angle": 0.14,
+            gsid: {
+                "tag": str(atlas_dm.parent),
+                "sample": 2,
+                "x_location": 1200,
+                "y_location": 1500,
+                "x_stage_position": 2e9,
+                "y_stage_position": 3e9,
+                "width": 130,
+                "height": 560,
+                "angle": 0.14,
+            }
+            for gsid in [101, 102, 103, 104]
         },
     )
     mock_capture_post.assert_any_call(
