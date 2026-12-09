@@ -396,10 +396,9 @@ class TransportManager:
                 db.add(grid_square)
                 db.commit()
                 return {"success": True, "return_value": grid_square.gridSquareId}
-        except ispyb.ISPyBException as e:
+        except Exception:
             log.error(
-                "Updating GridSquare entry caused exception '%s'.",
-                e,
+                f"Failed to update GridSquare entry {grid_square_id}",
                 exc_info=True,
             )
         return {"success": False, "return_value": None}
