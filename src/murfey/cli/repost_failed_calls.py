@@ -7,6 +7,8 @@ from functools import partial
 from inspect import getfullargspec, iscoroutinefunction
 from pathlib import Path
 from queue import Empty, Queue
+from types import GenericAlias
+from typing import Any
 
 from sqlmodel import Session, create_engine
 from workflows.transport.pika_transport import PikaTransport
@@ -127,15 +129,15 @@ def handle_failed_posts(messages_path: list[Path], murfey_db: Session):
 
         call_kwargs = message.get("message", {}).get("kwargs", {})
         call_data = message.get("message", {}).get("data", {})
-        function_call_dict = {}
+        function_call_dict: dict[Any, Any] = {}
 
         try:
             for call_arg in expected_args.args:
                 call_arg_type = expected_args.annotations.get(call_arg, str)
                 if call_arg in call_kwargs.keys():
                     function_call_dict[call_arg] = (
-                        call_arg_type(call_kwargs[call_arg])
-                        if str(call_arg_type) != "str"
+                        int(call_kwargs[call_arg])
+                        if call_arg_type == "int"
                         else call_kwargs[call_arg]
                     )
                 elif call_arg == "db":
@@ -147,7 +149,16 @@ def handle_failed_posts(messages_path: list[Path], murfey_db: Session):
                         except Exception as e:
                             print(f"Failed to find type: {e}")
                     print(call_data, call_arg_type, call_arg)
-                    function_call_dict[call_arg] = call_arg_type(**call_data)
+                    if isinstance(call_arg_type, GenericAlias) and isinstance(
+                        call_data, dict
+                    ):
+                        function_call_dict[call_arg] = {}
+                        for call_key, call_val in call_data.items():
+                            function_call_dict[call_arg][
+                                call_arg_type.__args__[0](call_key)
+                            ] = call_arg_type.__args__[1](**call_val)
+                    else:
+                        function_call_dict[call_arg] = call_arg_type(**call_data)
         except TypeError as e:
             print(f"Cannot repost {json_file} due to argument error: {e}")
             continue
