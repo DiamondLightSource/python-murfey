@@ -134,9 +134,12 @@ def handle_existing_squares(
 ):
     grid_squares: list[GridSquare] = []
     grid_square_ids: list[int | None] = []
+    grid_square_rows_by_name: dict[int, GridSquare] = {}
+    for gs in grid_square_rows:
+        grid_square_rows_by_name[gs.name] = gs
     for gs_name, gsp in grid_square_group.items():
         # Grid square already exists in the murfey database
-        grid_square = [gs for gs in grid_square_rows if gs.name == gs_name][0]
+        grid_square = grid_square_rows_by_name[gs_name]
         grid_square_ids.append(grid_square.id)
         grid_square.x_location = gsp.x_location or grid_square.x_location
         grid_square.y_location = gsp.y_location or grid_square.y_location
@@ -285,11 +288,11 @@ def register_grid_squares(
     square_ids = []
     existing_squares = {}
     new_squares = {}
-    for gsid, gsp in grid_square_group.items():
-        if gsid in existing_square_names:
-            existing_squares[gsid] = gsp
+    for gs_name, gsp in grid_square_group.items():
+        if gs_name in existing_square_names:
+            existing_squares[gs_name] = gsp
         else:
-            new_squares[gsid] = gsp
+            new_squares[gs_name] = gsp
     # Existing squares can be updated in all databases
     if existing_squares:
         square_ids.extend(
