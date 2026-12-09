@@ -20,7 +20,7 @@ class FoilHoleInfo(NamedTuple):
     thumbnail_size_y: int | None = None
     pixel_size: float | None = None
     image: str = ""
-    diameter: float | None = None
+    diameter: int | None = None
 
 
 class GridSquareInfo(NamedTuple):
