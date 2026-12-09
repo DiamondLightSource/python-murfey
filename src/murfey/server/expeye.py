@@ -99,9 +99,9 @@ def insert_foil_holes(
     foil_holes = []
     for fhp in foil_hole_parameters:
         pixel_size = fhp.pixel_size
-        diameter = fhp.diameter
-        x_location = fhp.x_location
-        y_location = fhp.y_location
+        diameter = int(fhp.diameter) if fhp.diameter else None
+        x_location = int(fhp.x_location) if fhp.x_location else None
+        y_location = int(fhp.y_location) if fhp.y_location else None
         if (
             fhp.thumbnail_size_x is not None
             and fhp.readout_area_x is not None
@@ -154,7 +154,7 @@ def update_foil_holes(
         if fhp.y_location:
             foil_hole_dict["pixelLocationY"] = int(fhp.y_location * scale_factor)
         if fhp.diameter is not None:
-            foil_hole_dict["diameter"] = fhp.diameter * scale_factor
+            foil_hole_dict["diameter"] = int(fhp.diameter * scale_factor)
         if fhp.x_stage_position:
             foil_hole_dict["stageLocationX"] = fhp.x_stage_position
         if fhp.y_stage_position:

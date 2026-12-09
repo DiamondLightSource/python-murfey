@@ -425,7 +425,7 @@ class FoilHoleParameters(BaseModel):
     pixel_size: float | None = None
     image: str = ""
     quality_indicator: float | None = None
-    diameter: float | None = None
+    diameter: int | None = None
 
 
 class SearchMapParameters(BaseModel):

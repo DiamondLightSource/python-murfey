@@ -28,7 +28,7 @@ def test_insert_foil_holes(mock_post):
             pixel_size=1e-6,
             image="/path/to/image",
             quality_indicator=0.5,
-            diameter=1.5,
+            diameter=1,
         )
         for i in range(1, 3)
     }
@@ -48,7 +48,7 @@ def test_insert_foil_holes(mock_post):
                 "foilHoleImage": "/path/to/image",
                 "pixelLocationX": 1,
                 "pixelLocationY": -1,
-                "diameter": 3,
+                "diameter": 2,
                 "stageLocationX": 1.5,
                 "stageLocationY": -1.5,
                 "qualityIndicator": 0.5,
@@ -85,7 +85,7 @@ def test_update_foil_holes(mock_patch):
             pixel_size=1e-6,
             image="/path/to/image",
             quality_indicator=0.5,
-            diameter=1.5,
+            diameter=1,
         )
         for i in range(1, 3)
     }
@@ -105,7 +105,7 @@ def test_update_foil_holes(mock_patch):
                 "foilHoleImage": "/path/to/image",
                 "pixelLocationX": 1,
                 "pixelLocationY": -1,
-                "diameter": 3,
+                "diameter": 2,
                 "stageLocationX": 1.5,
                 "stageLocationY": -1.5,
                 "qualityIndicator": 0.5,
