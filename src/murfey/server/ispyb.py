@@ -418,22 +418,13 @@ class TransportManager:
             return {"success": True, "return_value": expeye_response}
         elif ISPYB_ACTIVE:
             result: dict[int, int | None] = {}
-            try:
-                with ISPyBSession() as db:
-                    for gs_name, gsp in grid_square_group.items():
-                        # TODO: Colour flags
-                        update_response = self.do_update_grid_square(gs_name, gsp)
-                        result[gs_name] = update_response["return_value"]
-                        db.add(update_response)
-                    db.commit()
-                    return {"success": True, "return_value": result}
-            except ispyb.ISPyBException as e:
-                log.error(
-                    "Updating FoilHole entry caused exception '%s'.",
-                    e,
-                    exc_info=True,
-                )
-                return {"success": False, "return_value": None}
+            successes: list[bool] = []
+            for gs_name, gsp in grid_square_group.items():
+                # TODO: Colour flags
+                update_response = self.do_update_grid_square(gs_name, gsp)
+                result[gs_name] = update_response["return_value"]
+                successes.append(update_response["success"])
+            return {"success": all(successes), "return_value": result}
         else:
             log.error("No ispyb database connection")
             return {"success": False, "return_value": None}
