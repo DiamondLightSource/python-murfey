@@ -80,13 +80,17 @@ def update_atlas(atlas_id: int, atlas_parameters: AtlasParameters):
 
 
 def insert_grid_squares(
-    atlas_id: int, grid_square_group: dict[int, GridSquareParameters]
+    atlas_id: int,
+    grid_square_group: dict[int, GridSquareParameters],
+    colour_flags: dict | None,
 ):
     pass
 
 
 def update_grid_squares(
-    grid_square_ids: list[int], grid_square_group: dict[int, GridSquareParameters]
+    grid_square_ids: list[int],
+    grid_square_group: dict[int, GridSquareParameters],
+    colour_flags: dict | None,
 ):
     pass
 

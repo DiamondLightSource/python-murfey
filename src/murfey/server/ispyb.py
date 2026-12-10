@@ -321,10 +321,13 @@ class TransportManager:
         self,
         atlas_id: int,
         grid_square_group: dict[int, GridSquareParameters],
+        colour_flags: dict | None = None,
     ) -> dict[str, dict | bool | None]:
         if False and expeye.EXPEYE_TOKEN:
             # Disabled for now
-            expeye_response = expeye.insert_grid_squares(atlas_id, grid_square_group)
+            expeye_response = expeye.insert_grid_squares(
+                atlas_id, grid_square_group, colour_flags
+            )
             if expeye_response is None:
                 return {"success": False, "return_value": None}
             return {"success": True, "return_value": expeye_response}
@@ -332,8 +335,12 @@ class TransportManager:
             result: dict[int, int | None] = {}
             successes = []
             for gs_name, gsp in grid_square_group.items():
-                # TODO: Colour flags
-                insert_response = self.do_insert_grid_square(atlas_id, gs_name, gsp)
+                insert_response = self.do_insert_grid_square(
+                    atlas_id,
+                    gs_name,
+                    gsp,
+                    colour_flags.get(gs_name) if colour_flags else None,
+                )
                 result[gs_name] = insert_response["return_value"]
                 successes.append(insert_response["success"])
             return {"success": all(successes), "return_value": result}
@@ -407,11 +414,12 @@ class TransportManager:
         self,
         grid_square_ids: list[int],
         grid_square_group: dict[int, GridSquareParameters],
+        colour_flags: dict | None = None,
     ) -> dict[str, dict | bool | None]:
         if False and expeye.EXPEYE_TOKEN:
             # Disabled for now
             expeye_response = expeye.update_grid_squares(
-                grid_square_ids, grid_square_group
+                grid_square_ids, grid_square_group, colour_flags
             )
             if expeye_response is None:
                 return {"success": False, "return_value": None}
@@ -419,9 +427,12 @@ class TransportManager:
         elif ISPYB_ACTIVE:
             result: dict[int, int | None] = {}
             successes: list[bool] = []
-            for gs_name, gsp in grid_square_group.items():
-                # TODO: Colour flags
-                update_response = self.do_update_grid_square(gs_name, gsp)
+            for gsid, gs_name in zip(grid_square_ids, grid_square_group):
+                update_response = self.do_update_grid_square(
+                    gsid,
+                    grid_square_group[gs_name],
+                    colour_flags.get(gs_name) if colour_flags else None,
+                )
                 result[gs_name] = update_response["return_value"]
                 successes.append(update_response["success"])
             return {"success": all(successes), "return_value": result}
