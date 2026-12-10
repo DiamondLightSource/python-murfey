@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import datetime
 import logging
-from typing import Callable, List, Literal, Optional
+from typing import Callable, List, Literal
 
 import ispyb
 import workflows.transport
@@ -24,7 +24,6 @@ from ispyb.sqlalchemy import (
     ProcessingJob,
     ProcessingJobParameter,
     Proposal,
-    ZcZocaloBuffer,
     url,
 )
 from pydantic import BaseModel
@@ -1111,17 +1110,6 @@ class TransportManager:
                 exc_info=True,
             )
         return {"success": False, "return_value": None}
-
-    def do_buffer_lookup(self, app_id: int, uuid: int) -> Optional[int]:
-        with ISPyBSession() as db:
-            buffer_objects = (
-                db.query(ZcZocaloBuffer)
-                .filter_by(AutoProcProgramID=app_id, UUID=uuid)
-                .all()
-            )
-            reference = buffer_objects[0].Reference if buffer_objects else None
-        log.info(f"Buffer lookup {uuid} returned {reference}")
-        return reference
 
 
 def get_session_id(
