@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import datetime
 import logging
-from typing import Callable, Generator, List, Literal, Optional
+from typing import Callable, List, Literal
 
 import ispyb
 import workflows.transport
-from fastapi import Depends
 from ispyb.sqlalchemy import (
     Atlas,
     AutoProcProgram,
@@ -25,7 +24,6 @@ from ispyb.sqlalchemy import (
     ProcessingJob,
     ProcessingJobParameter,
     Proposal,
-    ZcZocaloBuffer,
     url,
 )
 from pydantic import BaseModel
@@ -40,6 +38,7 @@ from murfey.util.models import (
     AtlasParameters,
     FoilHoleParameters,
     GridSquareParameters,
+    Sample,
     SearchMapParameters,
 )
 
@@ -812,9 +811,45 @@ class TransportManager:
             )
             return {"success": False, "return_value": None}
 
-    def do_insert_sample_group(self, record: BLSampleGroup) -> dict:
+    def do_get_samples(self, visit_name: str):
+        with ISPyBSession() as db:
+            proposal_id = get_proposal_id(
+                visit_name[:2], visit_name.split("-")[0][2:], db
+            )
+            samples = (
+                db.query(BLSampleGroup, BLSampleGroupHasBLSample, BLSample, BLSubSample)
+                .join(
+                    BLSample, BLSample.blSampleId == BLSampleGroupHasBLSample.blSampleId
+                )
+                .join(
+                    BLSampleGroup,
+                    BLSampleGroup.blSampleGroupId
+                    == BLSampleGroupHasBLSample.blSampleGroupId,
+                )
+                .join(BLSubSample, BLSubSample.blSampleId == BLSample.blSampleId)
+                .filter(BLSampleGroup.proposalId == proposal_id)
+                .all()
+            )
+            res = [
+                Sample(
+                    sample_group_id=s[1].blSampleGroupId,
+                    sample_id=s[2].blSampleId,
+                    subsample_id=s[3].blSubSampleId,
+                    image_path=s[3].imgFilePath,
+                )
+                for s in samples
+            ]
+        return res
+
+    def do_insert_sample_group(self, visit_name: str) -> dict:
         try:
             with ISPyBSession() as db:
+                proposal_id = get_proposal_id(
+                    visit_name[:2],
+                    visit_name.split("-")[0][2:],
+                    db=db,
+                )
+                record = BLSampleGroup(proposalId=proposal_id)
                 db.add(record)
                 db.commit()
                 log.info(f"Created BLSampleGroup {record.blSampleGroupId}")
@@ -1113,32 +1148,6 @@ class TransportManager:
             )
         return {"success": False, "return_value": None}
 
-    def do_buffer_lookup(self, app_id: int, uuid: int) -> Optional[int]:
-        with ISPyBSession() as db:
-            buffer_objects = (
-                db.query(ZcZocaloBuffer)
-                .filter_by(AutoProcProgramID=app_id, UUID=uuid)
-                .all()
-            )
-            reference = buffer_objects[0].Reference if buffer_objects else None
-        log.info(f"Buffer lookup {uuid} returned {reference}")
-        return reference
-
-
-def _get_session() -> Generator[Optional[Session], None, None]:
-    db = ISPyBSession()
-    if db is None:
-        yield None
-        return
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-# Shortcut to access the database in a FastAPI endpoint
-DB = Depends(_get_session)
-
 
 def get_session_id(
     microscope: str,
@@ -1189,30 +1198,28 @@ def get_proposal_id(proposal_code: str, proposal_number: str, db: Session) -> in
     return query[0].proposalId
 
 
-def get_all_ongoing_visits(microscope: str, db: Session | None) -> list[Visit]:
-    if db is None:
-        print("No database found")
-        return []
-    query = (
-        db.query(BLSession)
-        .join(Proposal)
-        .filter(
-            BLSession.proposalId == Proposal.proposalId,
-            BLSession.beamLineName == microscope,
-            BLSession.endDate > datetime.datetime.now(),
-            BLSession.startDate < datetime.datetime.now(),
+def get_all_ongoing_visits(microscope: str) -> list[Visit]:
+    with ISPyBSession() as db:
+        query = (
+            db.query(BLSession)
+            .join(Proposal)
+            .filter(
+                BLSession.proposalId == Proposal.proposalId,
+                BLSession.beamLineName == microscope,
+                BLSession.endDate > datetime.datetime.now(),
+                BLSession.startDate < datetime.datetime.now(),
+            )
+            .add_columns(
+                BLSession.startDate,
+                BLSession.endDate,
+                BLSession.sessionId,
+                Proposal.proposalCode,
+                Proposal.proposalNumber,
+                BLSession.visit_number,
+                Proposal.title,
+            )
+            .all()
         )
-        .add_columns(
-            BLSession.startDate,
-            BLSession.endDate,
-            BLSession.sessionId,
-            Proposal.proposalCode,
-            Proposal.proposalNumber,
-            BLSession.visit_number,
-            Proposal.title,
-        )
-        .all()
-    )
     return [
         Visit(
             start=row.startDate,
