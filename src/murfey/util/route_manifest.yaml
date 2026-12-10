@@ -834,13 +834,6 @@ murfey.server.api.session_control.router:
     path_params: []
     methods:
       - GET
-  - path: /session_control/instruments/{instrument_name}/visits_raw
-    function: get_current_visits
-    path_params:
-      - name: instrument_name
-        type: str
-    methods:
-      - GET
   - path: /session_control/instruments/{instrument_name}/clients/{client_id}/session
     function: link_client_to_session
     path_params:
@@ -876,13 +869,6 @@ murfey.server.api.session_control.router:
         type: int
     methods:
       - GET
-  - path: /session_control/sessions/{session_id}/successful_processing
-    function: register_processing_success_in_ispyb
-    path_params:
-      - name: session_id
-        type: int
-    methods:
-      - POST
   - path: /session_control/num_movies
     function: count_number_of_movies
     path_params: []
@@ -978,7 +964,7 @@ murfey.server.api.session_control.spa_router:
     function: register_square
     path_params:
       - name: gsid
-        type: int | str
+        type: Union
       - name: session_id
         type: int
     methods:
@@ -1081,9 +1067,11 @@ murfey.server.api.session_info.correlative_router:
     methods:
       - GET
 murfey.server.api.session_info.router:
-  - path: /session_info/health/
+  - path: /session_info/instruments/{instrument_name}/health/
     function: health_check
-    path_params: []
+    path_params:
+      - name: instrument_name
+        type: str
     methods:
       - GET
   - path: /session_info/connections/
@@ -1303,30 +1291,16 @@ murfey.server.api.websocket.ws:
     function: websocket_connection_endpoint
     path_params:
       - name: client_id
-        type: int | str
+        type: Union
     methods: []
   - path: /ws/connect/{client_id}
     function: close_websocket_connection
     path_params:
       - name: client_id
-        type: int | str
+        type: Union
     methods:
       - DELETE
 murfey.server.api.workflow.correlative_router:
-  - path: /workflow/correlative/visit/{visit_name}/samples
-    function: get_samples
-    path_params:
-      - name: visit_name
-        type: str
-    methods:
-      - GET
-  - path: /workflow/correlative/visit/{visit_name}/sample_group
-    function: register_sample_group
-    path_params:
-      - name: visit_name
-        type: str
-    methods:
-      - POST
   - path: /workflow/correlative/visit/{visit_name}/sample
     function: register_sample
     path_params:

@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import datetime
 import logging
-from typing import Callable, Generator, List, Literal, Optional
+from typing import Callable, List, Literal, Optional
 
 import ispyb
 import workflows.transport
-from fastapi import Depends
 from ispyb.sqlalchemy import (
     Atlas,
     AutoProcProgram,
@@ -1125,21 +1124,6 @@ class TransportManager:
         return reference
 
 
-def _get_session() -> Generator[Optional[Session], None, None]:
-    db = ISPyBSession()
-    if db is None:
-        yield None
-        return
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-# Shortcut to access the database in a FastAPI endpoint
-DB = Depends(_get_session)
-
-
 def get_session_id(
     microscope: str,
     proposal_code: str,
@@ -1189,30 +1173,28 @@ def get_proposal_id(proposal_code: str, proposal_number: str, db: Session) -> in
     return query[0].proposalId
 
 
-def get_all_ongoing_visits(microscope: str, db: Session | None) -> list[Visit]:
-    if db is None:
-        print("No database found")
-        return []
-    query = (
-        db.query(BLSession)
-        .join(Proposal)
-        .filter(
-            BLSession.proposalId == Proposal.proposalId,
-            BLSession.beamLineName == microscope,
-            BLSession.endDate > datetime.datetime.now(),
-            BLSession.startDate < datetime.datetime.now(),
+def get_all_ongoing_visits(microscope: str) -> list[Visit]:
+    with ISPyBSession() as db:
+        query = (
+            db.query(BLSession)
+            .join(Proposal)
+            .filter(
+                BLSession.proposalId == Proposal.proposalId,
+                BLSession.beamLineName == microscope,
+                BLSession.endDate > datetime.datetime.now(),
+                BLSession.startDate < datetime.datetime.now(),
+            )
+            .add_columns(
+                BLSession.startDate,
+                BLSession.endDate,
+                BLSession.sessionId,
+                Proposal.proposalCode,
+                Proposal.proposalNumber,
+                BLSession.visit_number,
+                Proposal.title,
+            )
+            .all()
         )
-        .add_columns(
-            BLSession.startDate,
-            BLSession.endDate,
-            BLSession.sessionId,
-            Proposal.proposalCode,
-            Proposal.proposalNumber,
-            BLSession.visit_number,
-            Proposal.title,
-        )
-        .all()
-    )
     return [
         Visit(
             start=row.startDate,

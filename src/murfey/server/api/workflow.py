@@ -8,8 +8,6 @@ import sqlalchemy
 from fastapi import APIRouter, Depends
 from ispyb.sqlalchemy import (
     BLSample,
-    BLSampleGroup,
-    BLSampleGroupHasBLSample,
     BLSampleImage,
     BLSubSample,
 )
@@ -52,7 +50,6 @@ from murfey.server.feedback import (
     get_job_ids,
     get_tomo_proc_params,
 )
-from murfey.server.ispyb import DB as ispyb_db, get_proposal_id
 from murfey.server.murfey_db import murfey_db
 from murfey.util import sanitise
 from murfey.util.config import MachineConfig, get_machine_config
@@ -1226,48 +1223,6 @@ correlative_router = APIRouter(
     dependencies=[Depends(validate_instrument_token)],
     tags=["Workflows: Correlative Imaging"],
 )
-
-
-class Sample(BaseModel):
-    sample_group_id: int
-    sample_id: int
-    subsample_id: int
-    image_path: Optional[Path] = None
-
-
-@correlative_router.get("/visit/{visit_name}/samples")
-def get_samples(visit_name: str, db=ispyb_db) -> List[Sample]:
-    proposal_id = get_proposal_id(visit_name[:2], visit_name.split("-")[0][2:], db)
-    samples = (
-        db.query(BLSampleGroup, BLSampleGroupHasBLSample, BLSample, BLSubSample)
-        .join(BLSample, BLSample.blSampleId == BLSampleGroupHasBLSample.blSampleId)
-        .join(
-            BLSampleGroup,
-            BLSampleGroup.blSampleGroupId == BLSampleGroupHasBLSample.blSampleGroupId,
-        )
-        .join(BLSubSample, BLSubSample.blSampleId == BLSample.blSampleId)
-        .filter(BLSampleGroup.proposalId == proposal_id)
-        .all()
-    )
-    res = [
-        Sample(
-            sample_group_id=s[1].blSampleGroupId,
-            sample_id=s[2].blSampleId,
-            subsample_id=s[3].blSubSampleId,
-            image_path=s[3].imgFilePath,
-        )
-        for s in samples
-    ]
-    return res
-
-
-@correlative_router.post("/visit/{visit_name}/sample_group")
-def register_sample_group(visit_name: str, db=ispyb_db) -> dict:
-    proposal_id = get_proposal_id(visit_name[:2], visit_name.split("-")[0][2:], db=db)
-    record = BLSampleGroup(proposalId=proposal_id)
-    if murfey.server._transport_object:
-        return murfey.server._transport_object.do_insert_sample_group(record)
-    return {"success": False}
 
 
 class BLSampleParameters(BaseModel):

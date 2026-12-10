@@ -5,7 +5,6 @@ from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
-from ispyb.sqlalchemy import AutoProcProgram as ISPyBAutoProcProgram
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import select
@@ -42,19 +41,15 @@ from murfey.server.api.session_shared import (
     get_upstream_file as _get_upstream_file,
     remove_session_by_id,
 )
-from murfey.server.ispyb import DB as ispyb_db, get_all_ongoing_visits
 from murfey.server.murfey_db import murfey_db
 from murfey.util import sanitise
 from murfey.util.config import get_machine_config
 from murfey.util.db import (
-    AutoProcProgram,
     ClientEnvironment,
-    DataCollection,
     DataCollectionGroup,
     FoilHole,
     GridSquare,
     Movie,
-    ProcessingJob,
     RsyncInstance,
     Session as MurfeySession,
 )
@@ -67,7 +62,6 @@ from murfey.util.models import (
     RsyncerInfo,
     SearchMapParameters,
     UpstreamFileRequestInfo,
-    Visit,
 )
 from murfey.workflows.spa.atlas import atlas_jpg_from_mrc
 from murfey.workflows.tomo.tomo_metadata import (
@@ -101,14 +95,6 @@ async def new_client_id(db=murfey_db):
         return {"new_id": 0}
     sorted_ids = sorted([c.client_id for c in clients])
     return {"new_id": sorted_ids[-1] + 1}
-
-
-@router.get("/instruments/{instrument_name}/visits_raw", response_model=List[Visit])
-def get_current_visits(instrument_name: str, db=ispyb_db):
-    logger.debug(
-        f"Received request to look up ongoing visits for {sanitise(instrument_name)}"
-    )
-    return get_all_ongoing_visits(instrument_name, db)
 
 
 class SessionInfo(BaseModel):
@@ -184,28 +170,6 @@ def get_dc_groups(
         select(DataCollectionGroup).where(DataCollectionGroup.session_id == session_id)
     ).all()
     return {dcg.tag: dcg for dcg in data_collection_groups}
-
-
-@router.post("/sessions/{session_id}/successful_processing")
-def register_processing_success_in_ispyb(
-    session_id: MurfeySessionID, db=ispyb_db, murfey_db=murfey_db
-):
-    collected_ids = murfey_db.exec(
-        select(DataCollectionGroup, DataCollection, ProcessingJob, AutoProcProgram)
-        .where(DataCollectionGroup.session_id == session_id)
-        .where(DataCollection.dcg_id == DataCollectionGroup.id)
-        .where(ProcessingJob.dc_id == DataCollection.id)
-        .where(AutoProcProgram.pj_id == ProcessingJob.id)
-    ).all()
-    appids = [c[3].id for c in collected_ids]
-    if murfey.server._transport_object:
-        if db is not None:
-            apps = db.query(ISPyBAutoProcProgram).filter(
-                ISPyBAutoProcProgram.autoProcProgramId.in_(appids)
-            )
-            for updated in apps:
-                updated.processingStatus = True
-                murfey.server._transport_object.do_update_processing_status(updated)
 
 
 @router.get("/num_movies")
