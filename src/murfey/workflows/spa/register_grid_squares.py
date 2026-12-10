@@ -252,6 +252,7 @@ def register_grid_squares(
 
     for gsid, gsp in grid_square_group.items():
         # Calculate scaled down version of the image for registration to ISPyB first
+        grid_square_group[gsid].mode = "Single Particle"
         if gsp.x_location is not None:
             grid_square_group[gsid].x_location_scaled = int(gsp.x_location / 7.8)
         if gsp.y_location is not None:

@@ -82,15 +82,54 @@ def update_atlas(atlas_id: int, atlas_parameters: AtlasParameters):
 def insert_grid_squares(
     atlas_id: int,
     grid_square_group: dict[int, GridSquareParameters],
-    colour_flags: dict | None,
+    colour_flags: dict | None = None,
 ):
-    pass
+    grid_squares = []
+    for gs_name, gsp in grid_square_group.items():
+        pixel_size = gsp.pixel_size
+        if (
+            pixel_size is not None
+            and gsp.thumbnail_size_x is not None
+            and gsp.readout_area_x is not None
+        ):
+            # currently hard coding the scale factor because of difficulties with
+            # guaranteeing we have the atlas jpg and mrc sizes
+            pixel_size *= gsp.readout_area_x / gsp.thumbnail_size_x
+        new_grid_square = {
+            "gridSquareLabel": gs_name,
+            "gridSquareImage": gsp.image,
+            "pixelLocationX": gsp.x_location_scaled,
+            "pixelLocationY": gsp.y_location_scaled,
+            "height": gsp.height_scaled,
+            "width": gsp.width_scaled,
+            "angle": gsp.angle,
+            "stageLocationX": gsp.x_stage_position,
+            "stageLocationY": gsp.y_stage_position,
+            "pixelSize": pixel_size,
+            "mode": gsp.collection_mode,
+        }
+        if colour_flags and colour_flags.get(gs_name):
+            for column_name, value in colour_flags.items():
+                if column_name in colour_columns:
+                    new_grid_square[column_name] = value
+        grid_squares.append(new_grid_square)
+    response = post(f"atlas/{atlas_id}/grid-squares", json=grid_squares)
+    try:
+        result = response.json()
+    except json.JSONDecodeError:
+        logger.error("Expeye json decode failed")
+        return None
+    try:
+        return {int(gs["gridSquareLabel"]): gs["gridSquareId"] for gs in result}
+    except Exception:
+        logger.error(f"Expeye grid square insert failed with {result}")
+        return None
 
 
 def update_grid_squares(
     grid_square_ids: list[int],
     grid_square_group: dict[int, GridSquareParameters],
-    colour_flags: dict | None,
+    colour_flags: dict | None = None,
 ):
     pass
 

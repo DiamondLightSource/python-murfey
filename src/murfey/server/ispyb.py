@@ -323,7 +323,7 @@ class TransportManager:
         grid_square_group: dict[int, GridSquareParameters],
         colour_flags: dict | None = None,
     ) -> dict[str, dict | bool | None]:
-        if False and expeye.EXPEYE_TOKEN:
+        if expeye.EXPEYE_TOKEN:
             # Disabled for now
             expeye_response = expeye.insert_grid_squares(
                 atlas_id, grid_square_group, colour_flags
@@ -403,9 +403,9 @@ class TransportManager:
                 db.add(grid_square)
                 db.commit()
                 return {"success": True, "return_value": grid_square.gridSquareId}
-        except Exception:
+        except Exception as e:
             log.error(
-                f"Failed to update GridSquare entry {grid_square_id}",
+                f"Failed to update GridSquare entry {grid_square_id}: {e}",
                 exc_info=True,
             )
         return {"success": False, "return_value": None}
