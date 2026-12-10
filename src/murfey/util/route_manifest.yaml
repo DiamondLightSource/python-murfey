@@ -1301,6 +1301,20 @@ murfey.server.api.websocket.ws:
     methods:
       - DELETE
 murfey.server.api.workflow.correlative_router:
+  - path: /workflow/correlative/visit/{visit_name}/samples
+    function: get_samples
+    path_params:
+      - name: visit_name
+        type: str
+    methods:
+      - GET
+  - path: /workflow/correlative/visit/{visit_name}/sample_group
+    function: register_sample_group
+    path_params:
+      - name: visit_name
+        type: str
+    methods:
+      - POST
   - path: /workflow/correlative/visit/{visit_name}/sample
     function: register_sample
     path_params:

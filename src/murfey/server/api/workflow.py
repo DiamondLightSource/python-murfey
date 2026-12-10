@@ -73,6 +73,7 @@ from murfey.util.db import (
 from murfey.util.models import (
     ProcessingParametersSPA,
     ProcessingParametersTomo,
+    Sample,
     SearchMapParameters,
 )
 from murfey.util.processing_params import (
@@ -1223,6 +1224,20 @@ correlative_router = APIRouter(
     dependencies=[Depends(validate_instrument_token)],
     tags=["Workflows: Correlative Imaging"],
 )
+
+
+@correlative_router.get("/visit/{visit_name}/samples")
+def get_samples(visit_name: str) -> List[Sample]:
+    if murfey.server._transport_object:
+        return murfey.server._transport_object.do_get_samples(visit_name)
+    return []
+
+
+@correlative_router.post("/visit/{visit_name}/sample_group")
+def register_sample_group(visit_name: str) -> dict:
+    if murfey.server._transport_object:
+        return murfey.server._transport_object.do_insert_sample_group(visit_name)
+    return {"success": False}
 
 
 class BLSampleParameters(BaseModel):

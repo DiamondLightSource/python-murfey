@@ -38,6 +38,7 @@ from murfey.util.models import (
     AtlasParameters,
     FoilHoleParameters,
     GridSquareParameters,
+    Sample,
     SearchMapParameters,
 )
 
@@ -810,9 +811,45 @@ class TransportManager:
             )
             return {"success": False, "return_value": None}
 
-    def do_insert_sample_group(self, record: BLSampleGroup) -> dict:
+    def do_get_samples(self, visit_name: str):
+        with ISPyBSession() as db:
+            proposal_id = get_proposal_id(
+                visit_name[:2], visit_name.split("-")[0][2:], db
+            )
+            samples = (
+                db.query(BLSampleGroup, BLSampleGroupHasBLSample, BLSample, BLSubSample)
+                .join(
+                    BLSample, BLSample.blSampleId == BLSampleGroupHasBLSample.blSampleId
+                )
+                .join(
+                    BLSampleGroup,
+                    BLSampleGroup.blSampleGroupId
+                    == BLSampleGroupHasBLSample.blSampleGroupId,
+                )
+                .join(BLSubSample, BLSubSample.blSampleId == BLSample.blSampleId)
+                .filter(BLSampleGroup.proposalId == proposal_id)
+                .all()
+            )
+            res = [
+                Sample(
+                    sample_group_id=s[1].blSampleGroupId,
+                    sample_id=s[2].blSampleId,
+                    subsample_id=s[3].blSubSampleId,
+                    image_path=s[3].imgFilePath,
+                )
+                for s in samples
+            ]
+        return res
+
+    def do_insert_sample_group(self, visit_name: str) -> dict:
         try:
             with ISPyBSession() as db:
+                proposal_id = get_proposal_id(
+                    visit_name[:2],
+                    visit_name.split("-")[0][2:],
+                    db=db,
+                )
+                record = BLSampleGroup(proposalId=proposal_id)
                 db.add(record)
                 db.commit()
                 log.info(f"Created BLSampleGroup {record.blSampleGroupId}")
