@@ -14,14 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        mariadb-version:
+          - "12.3" # Latest version supported by shogo82148/actions-setup-mysql@v1
+        rabbitmq-version:
+          - "4.4.0-management"
     services:
       mariadb:
-        image: mariadb:12.2.2 # released 2024-05-06
+        image: mariadb:${{ matrix.mariadb-version }}
         # Pulls image from DockerHub
         # Docker images: https://hub.docker.com/_/mariadb
-        # Previous version(s):
-        # 10.8 # released 2023-06-02
         env:
           MARIADB_DATABASE: ispybtest
           MARIADB_ROOT_PASSWORD: mariadb_root_pwd
@@ -40,10 +42,10 @@ jobs:
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Use Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -60,7 +62,7 @@ jobs:
           EOF
 
           cat <<EOF >Dockerfile
-          FROM rabbitmq:3.13-management
+          FROM rabbitmq:${{ matrix.rabbitmq-version }}
           COPY rabbitmq.conf /etc/rabbitmq/rabbitmq.conf
           EOF
 
@@ -82,7 +84,7 @@ jobs:
       - uses: shogo82148/actions-setup-mysql@v1
         with:
           distribution: "mariadb"
-          mysql-version: "11.3"
+          mysql-version: ${{ matrix.mariadb-version }}
           auto-start: false
 
       - name: Set up test ISPyB database
@@ -129,7 +131,7 @@ jobs:
           PYTHONDEVMODE=1 pytest -v -ra --cov=murfey --cov-report=xml --cov-branch
 
       - name: Upload test results to Codecov
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@v7
         with:
           name: ${{ matrix.python-version }}
           files: coverage.xml

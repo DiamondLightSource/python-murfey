@@ -56,7 +56,7 @@ from murfey.util.db import (
     Movie,
     ProcessingJob,
     RsyncInstance,
-    Session,
+    Session as MurfeySession,
 )
 from murfey.util.models import (
     AtlasRegistration,
@@ -70,9 +70,6 @@ from murfey.util.models import (
     Visit,
 )
 from murfey.workflows.spa.atlas import atlas_jpg_from_mrc
-from murfey.workflows.spa.flush_spa_preprocess import (
-    register_foil_hole as _register_foil_hole,
-)
 from murfey.workflows.tomo.tomo_metadata import (
     register_batch_position_in_database,
     register_search_map_in_database,
@@ -126,7 +123,7 @@ def link_client_to_session(
 ):
     sid = sess.session_id
     if sid is None:
-        s = Session(name=sess.session_name, instrument_name=instrument_name)
+        s = MurfeySession(name=sess.session_name, instrument_name=instrument_name)
         db.add(s)
         db.commit()
         sid = s.id
@@ -145,7 +142,9 @@ def register_client_to_visit(visit_name: str, client_info: ClientInfo, db=murfey
     client_env = db.exec(
         select(ClientEnvironment).where(ClientEnvironment.client_id == client_info.id)
     ).one()
-    session = db.exec(select(Session).where(Session.id == client_env.session_id)).one()
+    session = db.exec(
+        select(MurfeySession).where(MurfeySession.id == client_env.session_id)
+    ).one()
     if client_env:
         client_env.visit = visit_name
         db.add(client_env)
@@ -160,7 +159,7 @@ def register_client_to_visit(visit_name: str, client_info: ClientInfo, db=murfey
 
 @router.get("/sessions")
 async def get_sessions(db=murfey_db):
-    sessions = db.exec(select(Session)).all()
+    sessions = db.exec(select(MurfeySession)).all()
     clients = db.exec(select(ClientEnvironment)).all()
     res = []
     for sess in sessions:
@@ -241,10 +240,12 @@ def failed_client_post(instrument_name: str, post_info: PostInfo):
 
 @router.post("/sessions/{session_id}/rsyncer")
 def register_rsyncer(session_id: int, rsyncer_info: RsyncerInfo, db=murfey_db):
-    visit_name = db.exec(select(Session).where(Session.id == session_id)).one().visit
+    session = db.exec(select(MurfeySession).where(MurfeySession.id == session_id)).one()
+    instrument_name = session.instrument_name
+    visit_name = session.visit
     rsync_instance = RsyncInstance(
         source=rsyncer_info.source,
-        session_id=rsyncer_info.session_id,
+        session_id=session_id,
         transferring=rsyncer_info.transferring,
         destination=rsyncer_info.destination,
         tag=rsyncer_info.tag,
@@ -252,23 +253,27 @@ def register_rsyncer(session_id: int, rsyncer_info: RsyncerInfo, db=murfey_db):
     db.add(rsync_instance)
     db.commit()
     db.close()
-    prom.seen_files.labels(rsync_source=rsyncer_info.source, visit=visit_name).set(0)
+    prom.seen_files.labels(
+        microscope=instrument_name, rsync_source=rsyncer_info.source, visit=visit_name
+    ).set(0)
     prom.transferred_files.labels(
-        rsync_source=rsyncer_info.source, visit=visit_name
+        microscope=instrument_name, rsync_source=rsyncer_info.source, visit=visit_name
     ).set(0)
     prom.transferred_files_bytes.labels(
-        rsync_source=rsyncer_info.source, visit=visit_name
+        microscope=instrument_name, rsync_source=rsyncer_info.source, visit=visit_name
     ).set(0)
-    prom.seen_data_files.labels(rsync_source=rsyncer_info.source, visit=visit_name).set(
-        0
-    )
+    prom.seen_data_files.labels(
+        microscope=instrument_name, rsync_source=rsyncer_info.source, visit=visit_name
+    ).set(0)
     prom.transferred_data_files.labels(
-        rsync_source=rsyncer_info.source, visit=visit_name
+        microscope=instrument_name, rsync_source=rsyncer_info.source, visit=visit_name
     ).set(0)
     prom.transferred_data_files_bytes.labels(
-        rsync_source=rsyncer_info.source, visit=visit_name
+        microscope=instrument_name, rsync_source=rsyncer_info.source, visit=visit_name
     ).set(0)
-    prom.skipped_files.labels(rsync_source=rsyncer_info.source, visit=visit_name).set(0)
+    prom.skipped_files.labels(
+        microscope=instrument_name, rsync_source=rsyncer_info.source, visit=visit_name
+    ).set(0)
     return rsyncer_info
 
 
@@ -403,13 +408,15 @@ def register_square(
         else:
             gs = db.exec(
                 select(GridSquare)
-                .where(GridSquare.name == gsid)
+                .where(GridSquare.name == int(gsid))
                 .where(GridSquare.tag == square_registration_data.tag)
                 .where(GridSquare.session_id == session_id)
             ).one_or_none()
             smartem_uuid = gs.smartem_uuid if gs else None
         if smartem_uuid is not None:
-            session = db.exec(select(Session).where(Session.id == session_id)).one()
+            session = db.exec(
+                select(MurfeySession).where(MurfeySession.id == session_id)
+            ).one()
             machine_config = get_machine_config(session.instrument_name)[
                 session.instrument_name
             ]
@@ -444,42 +451,71 @@ def make_atlas_jpg(
     logger.debug(
         f"Received request to create JPG image of atlas {sanitise(atlas_mrc.path)!r}"
     )
-    session = db.exec(select(Session).where(Session.id == session_id)).one()
+    session = db.exec(select(MurfeySession).where(MurfeySession.id == session_id)).one()
     return atlas_jpg_from_mrc(
         session.instrument_name, session.visit, Path(atlas_mrc.path)
     )
 
 
-@spa_router.post("/sessions/{session_id}/grid_square/{gsid}")
-def register_grid_square(
+@spa_router.post("/sessions/{session_id}/tiles")
+def register_tiles(
     session_id: MurfeySessionID,
-    gsid: int,
-    grid_square_params: GridSquareParameters,
+    tile_group: dict[int, GridSquareParameters],
     db=murfey_db,
 ):
     if murfey.server._transport_object:
         murfey.server._transport_object.send(
             murfey.server._transport_object.feedback_queue,
             {
-                "register": "spa.register_grid_square",
+                "register": "spa.register_tiles",
                 "session_id": session_id,
-                "gsid": gsid,
-                "grid_square_params": grid_square_params.model_dump(),
+                "tile_group": {k: v.model_dump() for k, v in tile_group.items()},
             },
         )
 
 
-@spa_router.post("/sessions/{session_id}/grid_square/{gs_name}/foil_hole")
-def register_foil_hole(
+@spa_router.post("/sessions/{session_id}/grid_squares")
+def register_grid_squares(
+    session_id: MurfeySessionID,
+    grid_square_group: dict[int, GridSquareParameters],
+    db=murfey_db,
+):
+    if murfey.server._transport_object:
+        murfey.server._transport_object.send(
+            murfey.server._transport_object.feedback_queue,
+            {
+                "register": "spa.register_grid_squares",
+                "session_id": session_id,
+                "grid_square_group": {
+                    k: v.model_dump() for k, v in grid_square_group.items()
+                },
+            },
+        )
+
+
+@spa_router.post("/sessions/{session_id}/grid_square/{gs_name}/foil_holes")
+def register_foil_holes(
     session_id: MurfeySessionID,
     gs_name: int,
-    foil_hole_params: FoilHoleParameters,
+    foil_hole_group: dict[int, FoilHoleParameters],
     db=murfey_db,
 ):
     logger.info(
-        f"Registering foil hole {foil_hole_params.name} with position {(foil_hole_params.x_location, foil_hole_params.y_location)}"
+        f"Registering {len(foil_hole_group)} foil holes for grid square {gs_name}"
     )
-    return _register_foil_hole(session_id, gs_name, foil_hole_params, db)
+    if murfey.server._transport_object:
+        murfey.server._transport_object.send(
+            murfey.server._transport_object.feedback_queue,
+            {
+                "register": "spa.register_foil_holes",
+                "session_id": session_id,
+                "gs_name": gs_name,
+                "foil_hole_group": {
+                    k: v.model_dump() for k, v in foil_hole_group.items()
+                },
+            },
+        )
+    return gs_name
 
 
 tomo_router = APIRouter(

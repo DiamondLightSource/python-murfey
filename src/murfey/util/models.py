@@ -71,7 +71,6 @@ class ClientInfo(BaseModel):
 class RsyncerInfo(BaseModel):
     source: str
     destination: str
-    session_id: int
     transferring: bool = True
     increment_count: int = 1
     bytes: int = 0
@@ -82,7 +81,6 @@ class RsyncerInfo(BaseModel):
 
 class RsyncerSkippedFiles(BaseModel):
     source: str
-    session_id: int
     increment_count: int = 1
 
 
@@ -324,6 +322,21 @@ Models related to the single-particle analysis workflow.
 """
 
 
+class AtlasParameters(BaseModel):
+    atlas_type: str
+    image: str | None = None
+    pixel_size: float | None = None
+    cassette_slot: int | None = None
+    mode: str | None = None
+    hasGrey: bool | None = None
+    hasRed: bool | None = None
+    hasGreen: bool | None = None
+    hasBlue: bool | None = None
+    hasCyan: bool | None = None
+    hasMagenta: bool | None = None
+    hasYellow: bool | None = None
+
+
 class AtlasRegistration(BaseModel):
     name: str
     acquisition_uuid: str | None
@@ -401,17 +414,18 @@ class GridSquareParameters(BaseModel):
 class FoilHoleParameters(BaseModel):
     tag: str
     name: int
-    x_location: Optional[float] = None
-    y_location: Optional[float] = None
-    x_stage_position: Optional[float] = None
-    y_stage_position: Optional[float] = None
-    readout_area_x: Optional[int] = None
-    readout_area_y: Optional[int] = None
-    thumbnail_size_x: Optional[int] = None
-    thumbnail_size_y: Optional[int] = None
-    pixel_size: Optional[float] = None
+    x_location: float | None = None
+    y_location: float | None = None
+    x_stage_position: float | None = None
+    y_stage_position: float | None = None
+    readout_area_x: int | None = None
+    readout_area_y: int | None = None
+    thumbnail_size_x: int | None = None
+    thumbnail_size_y: int | None = None
+    pixel_size: float | None = None
     image: str = ""
-    diameter: Optional[float] = None
+    quality_indicator: float | None = None
+    diameter: int | None = None
 
 
 class SearchMapParameters(BaseModel):

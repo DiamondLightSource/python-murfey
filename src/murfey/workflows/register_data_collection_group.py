@@ -9,7 +9,8 @@ from sqlmodel.orm.session import Session as SQLModelSession
 
 import murfey.server
 from murfey.server.ispyb import ISPyBSession, get_session_id
-from murfey.util.db import DataCollectionGroup, ImagingSite
+from murfey.util.db import Atlas, DataCollectionGroup, ImagingSite
+from murfey.util.models import AtlasParameters
 
 logger = logging.getLogger("murfey.workflows.register_data_collection_group")
 
@@ -22,6 +23,7 @@ def register_dcg(
         logger.error("Unable to find transport manager")
         return None
 
+    murfey_session_id = int(message["session_id"])
     ispyb_session_id = get_session_id(
         microscope=message["microscope"],
         proposal_code=message["proposal_code"],
@@ -31,15 +33,26 @@ def register_dcg(
     )
     if ispyb_session_id is None:
         murfey_dcg = DataCollectionGroup(
-            session_id=message["session_id"],
+            atlas=message.get("atlas", ""),
+            atlas_pixel_size=message.get("atlas_pixel_size"),
+            sample=message.get("sample"),
+            session_id=murfey_session_id,
             tag=message.get("tag"),
             smartem_grid_uuid=message.get("smartem_grid_uuid"),
         )
         dcgid = murfey_dcg.id
+        murfey_atlas = Atlas(
+            dcg_id=dcgid,
+            atlas_type=message.get("atlas_type", "ROI"),
+            atlas_image=message.get("atlas", ""),
+            cassette_slot=message.get("sample"),
+            pixel_size=message.get("atlas_pixel_size"),
+        )
     else:
         record = ISPyBDB.DataCollectionGroup(
             sessionId=ispyb_session_id,
             experimentTypeId=message["experiment_type_id"],
+            comments=message.get("comments"),
         )
 
         dcgid = murfey.server._transport_object.do_insert_data_collection_group(
@@ -48,37 +61,45 @@ def register_dcg(
         if dcgid is None:
             return None
 
-        atlas_record = ISPyBDB.Atlas(
-            dataCollectionGroupId=dcgid,
-            atlasImage=message.get("atlas", ""),
-            pixelSize=message.get("atlas_pixel_size", 0),
-            cassetteSlot=message.get("sample"),
+        atlas_parameters = AtlasParameters(
+            atlas_type=message.get("atlas_type", "ROI"),
+            image=message.get("atlas", ""),
+            pixel_size=message.get("atlas_pixel_size", 0),
+            cassette_slot=message.get("sample"),
         )
         # Optionally set the collection mode and color flags
         if collection_mode := message.get("collection_mode"):
-            atlas_record.mode = collection_mode
-        if color_flags := message.get("color_flags", {}):
-            for col_name, value in color_flags.items():
-                setattr(atlas_record, col_name, value)
-        atlas_id = murfey.server._transport_object.do_insert_atlas(atlas_record).get(
-            "return_value", None
-        )
+            atlas_parameters.mode = collection_mode
+        if colour_flags := message.get("colour_flags", {}):
+            for column_name, value in colour_flags.items():
+                setattr(atlas_parameters, column_name, value)
+        atlas_id = murfey.server._transport_object.do_insert_atlas(
+            dcgid, atlas_parameters
+        ).get("return_value", None)
 
         murfey_dcg = DataCollectionGroup(
             id=dcgid,
-            atlas_id=atlas_id,
             atlas=message.get("atlas", ""),
             atlas_pixel_size=message.get("atlas_pixel_size"),
             sample=message.get("sample"),
-            session_id=message["session_id"],
+            session_id=murfey_session_id,
             tag=message.get("tag"),
             smartem_grid_uuid=message.get("smartem_grid_uuid"),
         )
+        murfey_atlas = Atlas(
+            id=atlas_id,
+            dcg_id=dcgid,
+            atlas_type=message.get("atlas_type", "ROI"),
+            atlas_image=message.get("atlas", ""),
+            cassette_slot=message.get("sample"),
+            pixel_size=message.get("atlas_pixel_size"),
+        )
     murfey_db.add(murfey_dcg)
+    murfey_db.add(murfey_atlas)
     if dcgid is not None and message.get("atlas_x_stage_position"):
         atlas_site = ImagingSite(
             dcg_id=dcgid,
-            session_id=message["session_id"],
+            session_id=murfey_session_id,
             site_name=message.get("tag"),
             data_type="atlas",
             pos_x=message.get("atlas_x_stage_position"),
@@ -99,10 +120,10 @@ def run(message: dict, murfey_db: SQLModelSession) -> dict[str, bool]:
         return {"success": False, "requeue": False}
 
     logger.info(f"Registering the following data collection group: \n{message}")
-
+    murfey_session_id = int(message["session_id"])
     if dcg_murfey := murfey_db.exec(
         select(DataCollectionGroup)
-        .where(DataCollectionGroup.session_id == message["session_id"])
+        .where(DataCollectionGroup.session_id == murfey_session_id)
         .where(DataCollectionGroup.tag == message.get("tag"))
     ).all():
         dcgid = dcg_murfey[0].id
@@ -128,7 +149,7 @@ def run(message: dict, murfey_db: SQLModelSession) -> dict[str, bool]:
     ):
         dcgs_atlas = murfey_db.exec(
             select(DataCollectionGroup)
-            .where(DataCollectionGroup.session_id == message["session_id"])
+            .where(DataCollectionGroup.session_id == murfey_session_id)
             .where(DataCollectionGroup.atlas == message["atlas"])
             .where(DataCollectionGroup.sample == message["sample"])
         ).all()
@@ -140,7 +161,7 @@ def run(message: dict, murfey_db: SQLModelSession) -> dict[str, bool]:
     if dcg_hooks := entry_points(group="murfey.hooks", name="data_collection_group"):
         try:
             for hook in dcg_hooks:
-                hook.load()(dcgid, session_id=message["session_id"])
+                hook.load()(dcgid, session_id=murfey_session_id)
         except Exception:
             logger.error("Call to data collection group hook failed", exc_info=True)
 

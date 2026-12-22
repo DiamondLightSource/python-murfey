@@ -9,14 +9,17 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime
 from importlib.metadata import (
     EntryPoint,  # For type hinting only
     entry_points,
 )
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlparse
 
 import numpy as np
+import requests
 from pipeliner.project_graph import ProjectGraph
 from sqlalchemy import func
 from sqlalchemy.exc import (
@@ -31,11 +34,16 @@ from sqlmodel import Session, create_engine, select
 from workflows import Disconnected
 
 import murfey.server
-import murfey.server.prometheus as prom
 import murfey.util.db as db
 from murfey.server.murfey_db import url  # murfey_db
 from murfey.util import sanitise
-from murfey.util.config import get_machine_config, get_microscope, get_security_config
+from murfey.util.api import url_path_for
+from murfey.util.config import (
+    get_machine_config,
+    get_microscope,
+    get_murfey_keycloak_client,
+    get_security_config,
+)
 from murfey.util.processing_params import default_spa_parameters, motion_corrected_mrc
 from murfey.util.tomo import midpoint
 
@@ -457,14 +465,17 @@ def _get_spa_params(
 
 
 def _release_2d_hold(message: dict, _db):
-    relion_params, feedback_params = _get_spa_params(message["program_id"], _db)
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-class2d")
+    # Extract relevant IDs from message and ensure they are ints
+    session_id = int(message["session_id"])
+    program_id = int(message["program_id"])
+    relion_params, feedback_params = _get_spa_params(program_id, _db)
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-class2d")
     if feedback_params.rerun_class2d:
         first_class2d = _db.exec(
             select(db.Class2DParameters).where(db.Class2DParameters.pj_id == pj_id)
         ).first()
         instrument_name = (
-            _db.exec(select(db.Session).where(db.Session.id == message["session_id"]))
+            _db.exec(select(db.Session).where(db.Session.id == session_id))
             .one()
             .instrument_name
         )
@@ -486,14 +497,14 @@ def _release_2d_hold(message: dict, _db):
                 "mask_diameter": relion_params.mask_diameter or 0,
                 "combine_star_job_number": feedback_params.star_combination_job,
                 "autoselect_min_score": feedback_params.class_selection_score or 0,
-                "autoproc_program_id": message["program_id"],
+                "autoproc_program_id": program_id,
                 "nr_iter": default_spa_parameters.nr_iter_2d,
                 "nr_classes": default_spa_parameters.nr_classes_2d,
                 "do_icebreaker_jobs": default_spa_parameters.do_icebreaker_jobs,
                 "class2d_fraction_of_classes_to_remove": default_spa_parameters.fraction_of_classes_to_remove_2d,
                 "seed": int(np.random.randint(1, 100)),
                 "class_uuids": _2d_class_murfey_ids(
-                    first_class2d.particles_file, message["program_id"], _db
+                    first_class2d.particles_file, program_id, _db
                 ),
                 "class2d_grp_uuid": _db.exec(
                     select(db.Class2DParameters)
@@ -505,7 +516,7 @@ def _release_2d_hold(message: dict, _db):
                 )
                 .one()
                 .murfey_id,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "node_creator_queue": machine_config.node_creator_queue,
             },
             "recipes": [machine_config.recipes.get("em-spa-class2d", "em-spa-class2d")],
@@ -531,8 +542,11 @@ def _release_2d_hold(message: dict, _db):
 
 
 def _release_3d_hold(message: dict, _db):
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-class3d")
+    # Extract IDs and ensure they are ints
+    session_id = int(message["session_id"])
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-class3d")
     relion_params = _db.exec(
         select(db.SPARelionParameters).where(
             db.SPARelionParameters.pj_id == pj_id_params
@@ -548,7 +562,7 @@ def _release_3d_hold(message: dict, _db):
     ).one()
     if class3d_params.run:
         instrument_name = (
-            _db.exec(select(db.Session).where(db.Session.id == message["session_id"]))
+            _db.exec(select(db.Session).where(db.Session.id == session_id))
             .one()
             .instrument_name
         )
@@ -584,9 +598,9 @@ def _release_3d_hold(message: dict, _db):
                 "nr_classes": default_spa_parameters.nr_classes_3d,
                 "do_icebreaker_jobs": default_spa_parameters.do_icebreaker_jobs,
                 "class2d_fraction_of_classes_to_remove": default_spa_parameters.fraction_of_classes_to_remove_2d,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "autoproc_program_id": _app_id(
-                    _pj_id(message["program_id"], _db, recipe="em-spa-class3d"), _db
+                    _pj_id(program_id, _db, recipe="em-spa-class3d"), _db
                 ),
                 "node_creator_queue": machine_config.node_creator_queue,
             },
@@ -609,8 +623,11 @@ def _release_3d_hold(message: dict, _db):
 
 
 def _release_refine_hold(message: dict, _db):
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-refine")
+    # Extract IDs and ensure they are ints
+    session_id = int(message["session_id"])
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-refine")
     relion_params = _db.exec(
         select(db.SPARelionParameters).where(
             db.SPARelionParameters.pj_id == pj_id_params
@@ -633,7 +650,7 @@ def _release_refine_hold(message: dict, _db):
     ).one()
     if refine_params.run:
         instrument_name = (
-            _db.exec(select(db.Session).where(db.Session.id == message["session_id"]))
+            _db.exec(select(db.Session).where(db.Session.id == session_id))
             .one()
             .instrument_name
         )
@@ -666,9 +683,9 @@ def _release_refine_hold(message: dict, _db):
                     _db=_db,
                 ),
                 "symmetry_refined_grp_uuid": symmetry_refine_params.murfey_id,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "autoproc_program_id": _app_id(
-                    _pj_id(message["program_id"], _db, recipe="em-spa-refine"), _db
+                    _pj_id(program_id, _db, recipe="em-spa-refine"), _db
                 ),
             },
             "recipes": [machine_config.recipes.get("em-spa-refine", "em-spa-refine")],
@@ -692,17 +709,19 @@ def _release_refine_hold(message: dict, _db):
 def _register_incomplete_2d_batch(message: dict, _db):
     """Received first batch from particle selection service"""
     # the general parameters are stored using the preprocessing auto proc program ID
+    session_id = int(message["session_id"])
     logger.info("Registering incomplete particle batch for 2D classification")
     instrument_name = (
-        _db.exec(select(db.Session).where(db.Session.id == message["session_id"]))
+        _db.exec(select(db.Session).where(db.Session.id == session_id))
         .one()
         .instrument_name
     )
     machine_config = get_machine_config(instrument_name=instrument_name)[
         instrument_name
     ]
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-class2d")
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-class2d")
     relion_params = _db.exec(
         select(db.SPARelionParameters).where(
             db.SPARelionParameters.pj_id == pj_id_params
@@ -724,8 +743,13 @@ def _register_incomplete_2d_batch(message: dict, _db):
     # class2d + _jobs_per_class2d(), so that slot has to be held back from the
     # next batch, reserving it here is what keeps the block contiguous and the
     # positional derivation in select_classes correct.
-    visit_name = _visit_name_for_session(message["session_id"], _db)
-    class2d_job = _reserve_2d_classification_jobs(visit_name, feedback_params).class2d
+    visit_name = _visit_name_for_session(session_id, _db)
+    if feedback_params.star_combination_job:
+        class2d_job = feedback_params.star_combination_job - 1 - _jobs_per_class2d()
+    else:
+        class2d_job = _reserve_2d_classification_jobs(
+            visit_name, feedback_params
+        ).class2d
     feedback_params.hold_class2d = True
     relion_options = dict(relion_params)
     _db.add(feedback_params)
@@ -740,7 +764,7 @@ def _register_incomplete_2d_batch(message: dict, _db):
     ).one():
         class2d_params = db.Class2DParameters(
             pj_id=pj_id,
-            murfey_id=_murfey_id(message["program_id"], _db)[0],
+            murfey_id=_murfey_id(program_id, _db)[0],
             particles_file=class2d_message["particles_file"],
             class2d_dir=class2d_message["class2d_dir"],
             batch_size=class2d_message["batch_size"],
@@ -749,11 +773,9 @@ def _register_incomplete_2d_batch(message: dict, _db):
         _db.add(class2d_params)
         _db.commit()
         murfey_ids = _murfey_id(
-            message["program_id"], _db, number=default_spa_parameters.nr_classes_2d
+            program_id, _db, number=default_spa_parameters.nr_classes_2d
         )
-        _murfey_class2ds(
-            murfey_ids, class2d_message["particles_file"], message["program_id"], _db
-        )
+        _murfey_class2ds(murfey_ids, class2d_message["particles_file"], program_id, _db)
     zocalo_message: dict = {
         "parameters": {
             "particles_file": class2d_message["particles_file"],
@@ -780,9 +802,9 @@ def _register_incomplete_2d_batch(message: dict, _db):
             )
             .one()
             .murfey_id,
-            "session_id": message["session_id"],
+            "session_id": session_id,
             "autoproc_program_id": _app_id(
-                _pj_id(message["program_id"], _db, recipe="em-spa-class2d"), _db
+                _pj_id(program_id, _db, recipe="em-spa-class2d"), _db
             ),
             "node_creator_queue": machine_config.node_creator_queue,
         },
@@ -801,8 +823,9 @@ def _register_incomplete_2d_batch(message: dict, _db):
 
 def _register_complete_2d_batch(message: dict, _db):
     """Received full batch from particle selection service"""
+    session_id = int(message["session_id"])
     instrument_name = (
-        _db.exec(select(db.Session).where(db.Session.id == message["session_id"]))
+        _db.exec(select(db.Session).where(db.Session.id == session_id))
         .one()
         .instrument_name
     )
@@ -811,8 +834,10 @@ def _register_complete_2d_batch(message: dict, _db):
     ]
     class2d_message = message.get("class2d_message")
     assert isinstance(class2d_message, dict)
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-class2d")
+
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-class2d")
     relion_params = _db.exec(
         select(db.SPARelionParameters).where(
             db.SPARelionParameters.pj_id == pj_id_params
@@ -852,7 +877,7 @@ def _register_complete_2d_batch(message: dict, _db):
         else:
             class2d_params = db.Class2DParameters(
                 pj_id=pj_id,
-                murfey_id=_murfey_id(message["program_id"], _db)[0],
+                murfey_id=_murfey_id(program_id, _db)[0],
                 particles_file=class2d_message["particles_file"],
                 class2d_dir=class2d_message["class2d_dir"],
                 batch_size=class2d_message["batch_size"],
@@ -869,7 +894,7 @@ def _register_complete_2d_batch(message: dict, _db):
     elif not feedback_params.class_selection_score:
         # Reserve Class2D + autoselect (+ combine on the first batch) up front so
         # the numbers cannot be reused before the jobs are registered.
-        visit_name = _visit_name_for_session(message["session_id"], _db)
+        visit_name = _visit_name_for_session(session_id, _db)
         if _db.exec(
             select(func.count(db.Class2DParameters.particles_file))
             .where(db.Class2DParameters.pj_id == pj_id)
@@ -878,17 +903,16 @@ def _register_complete_2d_batch(message: dict, _db):
             )
         ).one():
             # This particles file already ran as an incomplete batch and now
-            # reruns complete. Reserve a fresh block rather than trying to
-            # reuse the earlier Class2D number (that number is not recoverable
-            # here). Class2DParameters.class2d_dir stores only the directory
-            # prefix (the number is appended when the message is built) and,
-            # unlike _release_2d_hold, this handler's message carries no
-            # "job_dir". A fresh block costs one unused directory and is
-            # collision-free vs deriving the old number from the live counter
-            # guessed wrong as soon as anything else had allocated since.
-            class2d_job = _reserve_2d_classification_jobs(
-                visit_name, feedback_params
-            ).class2d
+            # reruns complete. Temporary workaround is to use combination job to
+            # work out the 2D class job
+            if feedback_params.star_combination_job:
+                class2d_job = (
+                    feedback_params.star_combination_job - 1 - _jobs_per_class2d()
+                )
+            else:
+                class2d_job = _reserve_2d_classification_jobs(
+                    visit_name, feedback_params
+                ).class2d
             class_uuids = _2d_class_murfey_ids(
                 class2d_message["particles_file"], _app_id(pj_id, _db), _db
             )
@@ -937,9 +961,9 @@ def _register_complete_2d_batch(message: dict, _db):
                 "nr_classes": default_spa_parameters.nr_classes_2d,
                 "do_icebreaker_jobs": default_spa_parameters.do_icebreaker_jobs,
                 "class2d_fraction_of_classes_to_remove": default_spa_parameters.fraction_of_classes_to_remove_2d,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "autoproc_program_id": _app_id(
-                    _pj_id(message["program_id"], _db, recipe="em-spa-class2d"), _db
+                    _pj_id(program_id, _db, recipe="em-spa-class2d"), _db
                 ),
                 "node_creator_queue": machine_config.node_creator_queue,
             },
@@ -959,7 +983,7 @@ def _register_complete_2d_batch(message: dict, _db):
     else:
         # star_combination_job is already set by now, so this reserves just the
         # Class2D + autoselect jobs for this batch.
-        visit_name = _visit_name_for_session(message["session_id"], _db)
+        visit_name = _visit_name_for_session(session_id, _db)
         class2d_job = _reserve_2d_classification_jobs(
             visit_name, feedback_params
         ).class2d
@@ -1014,9 +1038,9 @@ def _register_complete_2d_batch(message: dict, _db):
                 "nr_classes": default_spa_parameters.nr_classes_2d,
                 "do_icebreaker_jobs": default_spa_parameters.do_icebreaker_jobs,
                 "class2d_fraction_of_classes_to_remove": default_spa_parameters.fraction_of_classes_to_remove_2d,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "autoproc_program_id": _app_id(
-                    _pj_id(message["program_id"], _db, recipe="em-spa-class2d"), _db
+                    _pj_id(program_id, _db, recipe="em-spa-class2d"), _db
                 ),
                 "node_creator_queue": machine_config.node_creator_queue,
             },
@@ -1123,8 +1147,10 @@ def _flush_class2d(
 
 def _register_class_selection(message: dict, _db):
     """Received selection score from class selection service"""
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-class2d")
+    session_id = int(message["session_id"])
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-class2d")
     relion_params = _db.exec(
         select(db.SPARelionParameters).where(
             db.SPARelionParameters.pj_id == pj_id_params
@@ -1144,8 +1170,8 @@ def _register_class_selection(message: dict, _db):
     feedback_params.class_selection_score = message.get("class_selection_score") or 0
     feedback_params.hold_class2d = False
     _flush_class2d(
-        message["session_id"],
-        message["program_id"],
+        session_id,
+        program_id,
         _db,
         relion_params=relion_params,
         feedback_params=feedback_params,
@@ -1159,7 +1185,8 @@ def _register_class_selection(message: dict, _db):
 
 def _register_initial_model(message: dict, _db):
     """Received initial model from 3d classification service"""
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
     # Add the initial model file to the database
     feedback_params = _db.exec(
         select(db.ClassificationFeedbackParameters).where(
@@ -1173,7 +1200,7 @@ def _register_initial_model(message: dict, _db):
 
 
 def _flush_tomography_preprocessing(message: dict, _db):
-    session_id = message["session_id"]
+    session_id = int(message["session_id"])
     instrument_name = (
         _db.exec(select(db.Session).where(db.Session.id == session_id))
         .one()
@@ -1224,6 +1251,17 @@ def _flush_tomography_preprocessing(message: dict, _db):
         ).one()
         detached_ids = [c.id for c in collected_ids]
 
+        lamella_angle = None
+        relevant_search_map = _db.exec(
+            select(db.SearchMap)
+            .join(db.TiltSeries, db.TiltSeries.search_map_id == db.SearchMap.id)
+            .where(db.TiltSeries.tag == f.tag)
+            .where(db.TiltSeries.session_id == session_id)
+            .where(db.TiltSeries.rsync_source == message["data_collection_group_tag"])
+        ).one_or_none()
+        if relevant_search_map:
+            lamella_angle = relevant_search_map.angle
+
         murfey_ids = _murfey_id(detached_ids[3], _db, number=1, close=False)
         movie = db.Movie(
             murfey_id=murfey_ids[0],
@@ -1258,6 +1296,7 @@ def _flush_tomography_preprocessing(message: dict, _db):
                     else proc_params.gain_ref
                 ),
                 "fm_int_file": proc_params.eer_fractionation_file or "",
+                "lamella_angle": lamella_angle,
             },
         }
         logger.info(
@@ -1279,7 +1318,7 @@ def _flush_tomography_preprocessing(message: dict, _db):
 
 def _flush_grid_square_records(message: dict, _db):
     tag = message["tag"]
-    session_id = message["session_id"]
+    session_id = int(message["session_id"])
     gs_ids = []
     for gs in _db.exec(
         select(db.GridSquare)
@@ -1301,16 +1340,18 @@ def _flush_foil_hole_records(grid_square_id: int, _db):
 
 def _register_refinement(message: dict, _db):
     """Received class to refine from 3D classification"""
+    session_id = int(message["session_id"])
     instrument_name = (
-        _db.exec(select(db.Session).where(db.Session.id == message["session_id"]))
+        _db.exec(select(db.Session).where(db.Session.id == session_id))
         .one()
         .instrument_name
     )
     machine_config = get_machine_config(instrument_name=instrument_name)[
         instrument_name
     ]
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-refine")
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-refine")
     relion_params = _db.exec(
         select(db.SPARelionParameters).where(
             db.SPARelionParameters.pj_id == pj_id_params
@@ -1358,7 +1399,7 @@ def _register_refinement(message: dict, _db):
             # supplies a mask (refine3d_wrapper picks Refine + 1 and skips
             # MaskCreate when one is given; the only masked path is bfactor,
             # which runs in its own project directory).
-            visit_name = _visit_name_for_session(message["session_id"], _db)
+            visit_name = _visit_name_for_session(session_id, _db)
             # C1 needs extra Refine, Mask, PostProcess for determined symmetry,
             # at base + 5, base + 6 and base + 7.
             refine_block = _refinement_block_size(relion_options["symmetry"])
@@ -1368,10 +1409,10 @@ def _register_refinement(message: dict, _db):
             refine_job = refine_base + 2
             feedback_params.next_job = refine_base + refine_block
             refine_dir = f"{message['refine_dir']}{refine_job:03}"
-            refined_grp_uuid = _murfey_id(message["program_id"], _db)[0]
-            refined_class_uuid = _murfey_id(message["program_id"], _db)[0]
-            symmetry_refined_grp_uuid = _murfey_id(message["program_id"], _db)[0]
-            symmetry_refined_class_uuid = _murfey_id(message["program_id"], _db)[0]
+            refined_grp_uuid = _murfey_id(program_id, _db)[0]
+            refined_class_uuid = _murfey_id(program_id, _db)[0]
+            symmetry_refined_grp_uuid = _murfey_id(program_id, _db)[0]
+            symmetry_refined_class_uuid = _murfey_id(program_id, _db)[0]
 
             refine_params = db.RefineParameters(
                 tag="first",
@@ -1396,14 +1437,14 @@ def _register_refinement(message: dict, _db):
                 murfey_id=refined_class_uuid,
                 refine_dir=refine_dir,
                 tag="first",
-                app_id=message["program_id"],
+                app_id=program_id,
                 _db=_db,
             )
             _murfey_refine(
                 murfey_id=symmetry_refined_class_uuid,
                 refine_dir=refine_dir,
                 tag="symmetry",
-                app_id=message["program_id"],
+                app_id=program_id,
                 _db=_db,
             )
 
@@ -1435,9 +1476,9 @@ def _register_refinement(message: dict, _db):
                     _db=_db,
                 ),
                 "symmetry_refined_grp_uuid": symmetry_refine_params.murfey_id,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "autoproc_program_id": _app_id(
-                    _pj_id(message["program_id"], _db, recipe="em-spa-refine"), _db
+                    _pj_id(program_id, _db, recipe="em-spa-refine"), _db
                 ),
             },
             "recipes": [machine_config.recipes.get("em-spa-refine", "em-spa-refine")],
@@ -1457,16 +1498,19 @@ def _register_refinement(message: dict, _db):
 
 def _register_bfactors(message: dict, _db):
     """Received refined class to calculate b-factor"""
+    session_id = int(message["session_id"])
     instrument_name = (
-        _db.exec(select(db.Session).where(db.Session.id == message["session_id"]))
+        _db.exec(select(db.Session).where(db.Session.id == session_id))
         .one()
         .instrument_name
     )
     machine_config = get_machine_config(instrument_name=instrument_name)[
         instrument_name
     ]
-    pj_id_params = _pj_id(message["program_id"], _db, recipe="em-spa-preprocess")
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-refine")
+
+    program_id = int(message["program_id"])
+    pj_id_params = _pj_id(program_id, _db, recipe="em-spa-preprocess")
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-refine")
     relion_params = _db.exec(
         select(db.SPARelionParameters).where(
             db.SPARelionParameters.pj_id == pj_id_params
@@ -1557,9 +1601,9 @@ def _register_bfactors(message: dict, _db):
                 "node_creator_queue": machine_config.node_creator_queue,
                 "refined_grp_uuid": bfactor_params.refined_grp_uuid,
                 "refined_class_uuid": bfactor_params.refined_class_uuid,
-                "session_id": message["session_id"],
+                "session_id": session_id,
                 "autoproc_program_id": _app_id(
-                    _pj_id(message["program_id"], _db, recipe="em-spa-refine"), _db
+                    _pj_id(program_id, _db, recipe="em-spa-refine"), _db
                 ),
             },
             "recipes": ["em-spa-bfactor"],
@@ -1577,7 +1621,8 @@ def _register_bfactors(message: dict, _db):
 
 def _save_bfactor(message: dict, _db):
     """Received b-factor from refinement run"""
-    pj_id = _pj_id(message["program_id"], _db, recipe="em-spa-refine")
+    program_id = int(message["program_id"])
+    pj_id = _pj_id(program_id, _db, recipe="em-spa-refine")
     bfactor_run = _db.exec(
         select(db.BFactors)
         .where(db.BFactors.pj_id == pj_id)
@@ -1611,7 +1656,7 @@ def _save_bfactor(message: dict, _db):
                     "buffer_command": {
                         "ispyb_command": "insert_particle_classification"
                     },
-                    "program_id": message["program_id"],
+                    "program_id": program_id,
                     "bfactor_fit_intercept": str(float(bfactor_fitting[1])),
                     "bfactor_fit_linear": str(float(bfactor_fitting[0])),
                 },
@@ -1641,6 +1686,8 @@ def feedback_callback(
         # The context manager will handle session cleanup on error
         with Session(engine, expire_on_commit=False) as _db:
             if message["register"] == "motion_corrected":
+                program_id = int(message["program_id"])
+
                 collected_ids = _db.exec(
                     select(
                         db.DataCollectionGroup,
@@ -1651,9 +1698,16 @@ def feedback_callback(
                     .where(db.DataCollection.dcg_id == db.DataCollectionGroup.id)
                     .where(db.ProcessingJob.dc_id == db.DataCollection.id)
                     .where(db.AutoProcProgram.pj_id == db.ProcessingJob.id)
-                    .where(db.AutoProcProgram.id == message["program_id"])
+                    .where(db.AutoProcProgram.id == program_id)
                 ).one()
                 session_id = collected_ids[0].session_id
+
+                # Update the 'last_active' column for the associated Murfey session
+                murfey_session = _db.exec(
+                    select(db.Session).where(db.Session.id == session_id)
+                ).one()
+                murfey_session.last_active = datetime.now()
+                _db.add(murfey_session)
 
                 # Find the autoprocprogram id for the alignment recipe
                 alignment_ids = _db.exec(
@@ -1668,6 +1722,7 @@ def feedback_callback(
                     .where(db.ProcessingJob.recipe == "em-tomo-align")
                 ).one()
 
+                # Update the tilt series and its corresponding tilts
                 relevant_tilt_and_series = _db.exec(
                     select(db.Tilt, db.TiltSeries)
                     .where(db.Tilt.movie_path == message.get("movie"))
@@ -1678,20 +1733,36 @@ def feedback_callback(
                 relevant_tilt_series = relevant_tilt_and_series[1]
                 relevant_tilt.motion_corrected = True
                 _db.add(relevant_tilt)
+
+                # Update all related Movie rows and mark as preprocessed
+                relevant_movies = _db.exec(
+                    select(db.Movie).where(db.Movie.path == message["movie"])
+                ).all()
+                for movie in relevant_movies:
+                    movie.preprocessed = True
+                    _db.add(movie)
+
                 _db.commit()
+
+                # Load instrument name from session for next step
+                instrument_name = murfey_session.instrument_name
+                machine_config = get_machine_config(instrument_name=instrument_name)[
+                    instrument_name
+                ]
                 if (
                     check_tilt_series_mc(relevant_tilt_series.id, _db)
                     and not relevant_tilt_series.processing_requested
                     and relevant_tilt_series.tilt_series_length > 2
                 ):
-                    instrument_name = (
-                        _db.exec(select(db.Session).where(db.Session.id == session_id))
-                        .one()
-                        .instrument_name
-                    )
-                    machine_config = get_machine_config(
-                        instrument_name=instrument_name
-                    )[instrument_name]
+                    lamella_angle = None
+                    if relevant_tilt_series.search_map_id:
+                        relevant_search_map = _db.exec(
+                            select(db.SearchMap).where(
+                                db.SearchMap.id == relevant_tilt_series.search_map_id
+                            )
+                        ).one()
+                        lamella_angle = relevant_search_map.angle
+
                     tilts = get_all_tilts(relevant_tilt_series.id, _db)
                     ids = get_job_ids(relevant_tilt_series.id, alignment_ids[2].id, _db)
                     preproc_params = get_tomo_proc_params(ids.dcgid, _db)
@@ -1723,6 +1794,7 @@ def feedback_callback(
                             "search_map_id": relevant_tilt_series.search_map_id,
                             "x_location": relevant_tilt_series.x_location,
                             "y_location": relevant_tilt_series.y_location,
+                            "lamella_angle": lamella_angle,
                         },
                     }
                     if murfey.server._transport_object:
@@ -1739,9 +1811,32 @@ def feedback_callback(
                     relevant_tilt_series.processing_requested = True
                     _db.add(relevant_tilt_series)
 
-                prom.preprocessed_movies.labels(
-                    processing_job=collected_ids[2].id
-                ).inc()
+                # Update Prometheus counter for preprocessed movies
+                url_path = url_path_for(
+                    "prometheus.feedback_router",
+                    "increment_preprocessed_movies_prometheus",
+                    session_id=murfey_session.id,
+                )
+                murfey_url = urlparse(machine_config.murfey_url).geturl()
+                # Add authorisation header to request where possible
+                headers: dict[str, str] = {}
+                if murfey_keycloak_client := get_murfey_keycloak_client():
+                    token = murfey_keycloak_client.get_token()
+                    headers["Authorization"] = f"Bearer {token}"
+                response = requests.post(
+                    url=f"{murfey_url}{url_path}",
+                    json={
+                        "instrument_name": instrument_name,
+                        "visit_name": murfey_session.visit,
+                        "rsync_source": collected_ids[0].tag,
+                    },
+                    headers=headers,
+                )
+                if response.status_code != 200:
+                    logger.error(
+                        f"Preprocessed movies update request failed with status code {response.status_code}"
+                    )
+
                 _db.commit()
                 _db.close()
                 if murfey.server._transport_object:
@@ -1753,7 +1848,7 @@ def feedback_callback(
                     murfey.server._transport_object.transport.ack(header)
                 return None
             elif message["register"] == "spa_processing_parameters":
-                session_id = message["session_id"]
+                session_id = int(message["session_id"])
                 collected_ids = _db.exec(
                     select(
                         db.DataCollectionGroup,
@@ -1825,7 +1920,7 @@ def feedback_callback(
                     murfey.server._transport_object.transport.ack(header)
                 return None
             elif message["register"] == "tomography_processing_parameters":
-                session_id = message["session_id"]
+                session_id = int(message["session_id"])
                 collected_ids = _db.exec(
                     select(
                         db.DataCollectionGroup,
@@ -1996,7 +2091,9 @@ def feedback_callback(
             )  # should be True
     except Exception:
         logger.warning(
-            "Exception encountered in server RabbitMQ callback", exc_info=True
+            "Exception encountered in server-RabbitMQ callback for workflow "
+            f"'{message.get('register')}'",
+            exc_info=True,
         )
         if murfey.server._transport_object:
             murfey.server._transport_object.transport.nack(header, requeue=False)
@@ -2040,4 +2137,4 @@ def feedback_listen():
                     logger.info("RabbitMQ has been reconnected")
                 except Disconnected:
                     logger.warning("RabbitMQ is not connected")
-                    time.sleep(30)
+            time.sleep(30)

@@ -507,6 +507,15 @@ murfey.server.api.hub.router:
         type: str
     methods:
       - GET
+  - path: /instrument/{instrument_name}/mag/{mag}/shifts
+    function: get_instrument_mag_image_shift
+    path_params:
+      - name: instrument_name
+        type: str
+      - name: mag
+        type: int
+    methods:
+      - GET
 murfey.server.api.instrument.router:
   - path: /instrument_server/instruments/{instrument_name}/sessions/{session_id}/activate_instrument_server
     function: activate_instrument_server_for_session
@@ -715,33 +724,41 @@ murfey.server.api.processing_parameters.router:
         type: int
     methods:
       - POST
-murfey.server.api.prometheus.router:
-  - path: /prometheus/visits/{visit_name}/increment_rsync_file_count
+murfey.server.api.prometheus.feedback_router:
+  - path: /prometheus/sessions/{session_id}/increment_preprocessed_movies_prometheus
+    function: increment_preprocessed_movies_prometheus
+    path_params:
+      - name: session_id
+        type: int
+    methods:
+      - POST
+murfey.server.api.prometheus.instrument_router:
+  - path: /prometheus/sessions/{session_id}/increment_rsync_file_count
     function: increment_rsync_file_count
     path_params:
-      - name: visit_name
-        type: str
+      - name: session_id
+        type: int
     methods:
       - POST
-  - path: /prometheus/visits/{visit_name}/increment_rsync_transferred_files
+  - path: /prometheus/sessions/{session_id}/increment_rsync_transferred_files
     function: increment_rsync_transferred_files
     path_params:
-      - name: visit_name
-        type: str
+      - name: session_id
+        type: int
     methods:
       - POST
-  - path: /prometheus/visits/{visit_name}/increment_rsync_transferred_files_prometheus
+  - path: /prometheus/sessions/{session_id}/increment_rsync_transferred_files_prometheus
     function: increment_rsync_transferred_files_prometheus
     path_params:
-      - name: visit_name
-        type: str
+      - name: session_id
+        type: int
     methods:
       - POST
-  - path: /prometheus/visits/{visit_name}/increment_rsync_skipped_files_prometheus
+  - path: /prometheus/sessions/{session_id}/increment_rsync_skipped_files_prometheus
     function: increment_rsync_skipped_files_prometheus
     path_params:
-      - name: visit_name
-        type: str
+      - name: session_id
+        type: int
     methods:
       - POST
   - path: /prometheus/metrics/{metric_name}
@@ -973,17 +990,22 @@ murfey.server.api.session_control.spa_router:
         type: int
     methods:
       - POST
-  - path: /session_control/spa/sessions/{session_id}/grid_square/{gsid}
-    function: register_grid_square
+  - path: /session_control/spa/sessions/{session_id}/tiles
+    function: register_tiles
     path_params:
-      - name: gsid
-        type: int
       - name: session_id
         type: int
     methods:
       - POST
-  - path: /session_control/spa/sessions/{session_id}/grid_square/{gs_name}/foil_hole
-    function: register_foil_hole
+  - path: /session_control/spa/sessions/{session_id}/grid_squares
+    function: register_grid_squares
+    path_params:
+      - name: session_id
+        type: int
+    methods:
+      - POST
+  - path: /session_control/spa/sessions/{session_id}/grid_square/{gs_name}/foil_holes
+    function: register_foil_holes
     path_params:
       - name: gs_name
         type: int
@@ -1116,13 +1138,9 @@ murfey.server.api.session_info.router:
     path_params: []
     methods:
       - GET
-  - path: /session_info/instruments/{instrument_name}/visits/{visit}/sessions/{name}
+  - path: /session_info/instruments/{instrument_name}/sessions/new
     function: create_session
     path_params:
-      - name: visit
-        type: str
-      - name: name
-        type: str
       - name: instrument_name
         type: str
     methods:
@@ -1169,6 +1187,13 @@ murfey.server.api.session_info.router:
     path_params:
       - name: dcgid
         type: int
+      - name: session_id
+        type: int
+    methods:
+      - GET
+  - path: /session_info/sessions/{session_id}/movies/preprocessed
+    function: get_preprocessed_movie_count
+    path_params:
       - name: session_id
         type: int
     methods:
@@ -1487,6 +1512,13 @@ murfey.server.api.workflow_fib.router:
     methods:
       - POST
 murfey.server.api.workflow_sim.router:
+  - path: /workflow/sim/sessions/{session_id}/sim_atlas
+    function: request_sim_atlas_stitching
+    path_params:
+      - name: session_id
+        type: int
+    methods:
+      - POST
   - path: /workflow/sim/sessions/{session_id}/sim_recon
     function: request_sim_reconstruction
     path_params:

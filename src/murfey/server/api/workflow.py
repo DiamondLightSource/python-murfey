@@ -2,12 +2,11 @@ import asyncio
 from datetime import datetime
 from logging import getLogger
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import sqlalchemy
 from fastapi import APIRouter, Depends
 from ispyb.sqlalchemy import (
-    Atlas,
     BLSample,
     BLSampleGroup,
     BLSampleGroupHasBLSample,
@@ -101,15 +100,17 @@ class DCGroupParameters(BaseModel):
     # DC = Data collection
     experiment_type_id: int
     tag: str
+    atlas_type: Literal["ROI", "Tilescan"]
     atlas: str = ""
-    sample: Optional[int] = None
+    sample: int | None = None
     atlas_pixel_size: float = 0
     atlas_x_stage_position: float | None = None
     atlas_y_stage_position: float | None = None
     atlas_width: int | None = None
     atlas_height: int | None = None
     create_smartem_grid: bool = False
-    acquisition_uuid: Optional[str] = None
+    acquisition_uuid: str | None = None
+    comments: str | None = None
 
 
 def _register_smartem_grid(
@@ -186,6 +187,7 @@ def register_dc_group(
                 select(DataCollectionGroup)
                 .where(DataCollectionGroup.session_id == session_id)
                 .where(DataCollectionGroup.sample == dcg_params.sample)
+                .where(DataCollectionGroup.atlas == dcg_params.atlas)
             ).all()
         )
         and dcg_params.experiment_type_id == 44
@@ -256,31 +258,20 @@ def register_dc_group(
                 db.add(atlas_instance)
 
             if murfey.server._transport_object:
-                if dcg_instance.atlas_id is not None:
-                    murfey.server._transport_object.send(
-                        murfey.server._transport_object.feedback_queue,
-                        {
-                            "register": "atlas_update",
-                            "tag": dcg_instance.tag,
-                            "atlas_id": dcg_instance.atlas_id,
-                            "atlas": dcg_params.atlas,
-                            "sample": dcg_params.sample,
-                            "sample_registered": sample_registered,
-                            "atlas_pixel_size": dcg_params.atlas_pixel_size,
-                            "dcgid": dcg_instance.id,
-                            "session_id": session_id,
-                        },
-                    )
-                else:
-                    atlas_id_response = murfey.server._transport_object.do_insert_atlas(
-                        Atlas(
-                            dataCollectionGroupId=dcg_instance.id,
-                            atlasImage=dcg_params.atlas,
-                            pixelSize=dcg_params.atlas_pixel_size,
-                            cassetteSlot=dcg_params.sample,
-                        )
-                    )
-                    dcg_instance.atlas_id = atlas_id_response["return_value"]
+                murfey.server._transport_object.send(
+                    murfey.server._transport_object.feedback_queue,
+                    {
+                        "register": "atlas_update",
+                        "tag": dcg_instance.tag,
+                        "atlas_type": dcg_params.atlas_type,
+                        "atlas": dcg_params.atlas,
+                        "sample": dcg_params.sample,
+                        "sample_registered": sample_registered,
+                        "atlas_pixel_size": dcg_params.atlas_pixel_size,
+                        "dcgid": dcg_instance.id,
+                        "session_id": session_id,
+                    },
+                )
             db.add(dcg_instance)
         db.commit()
 
@@ -311,6 +302,7 @@ def register_dc_group(
         select(DataCollectionGroup)
         .where(DataCollectionGroup.session_id == session_id)
         .where(DataCollectionGroup.sample == dcg_params.sample)
+        .where(DataCollectionGroup.atlas == dcg_params.atlas)
         .where(
             col(DataCollectionGroup.tag).contains(f"/Sample{dcg_params.sample}/Atlas")
         )
@@ -349,6 +341,7 @@ def register_dc_group(
             "experiment_type_id": dcg_params.experiment_type_id,
             "tag": dcg_params.tag,
             "session_id": session_id,
+            "atlas_type": dcg_params.atlas_type,
             "atlas": dcg_params.atlas,
             "sample": dcg_params.sample,
             "atlas_pixel_size": dcg_params.atlas_pixel_size,
@@ -356,6 +349,7 @@ def register_dc_group(
             "atlas_y_stage_position": dcg_params.atlas_y_stage_position,
             "atlas_width": dcg_params.atlas_width,
             "atlas_height": dcg_params.atlas_height,
+            "comments": dcg_params.comments,
         }
 
         if murfey.server._transport_object:
@@ -464,7 +458,9 @@ def start_dc(
             },
         )
     if dc_params.exposure_time:
-        prom.exposure_time.set(dc_params.exposure_time)
+        prom.exposure_time.labels(microscope=instrument_name, visit=visit_name).set(
+            dc_params.exposure_time
+        )
     return dc_params
 
 
@@ -986,6 +982,17 @@ async def request_tomography_preprocessing(
         db.commit()
         db.close()
 
+        lamella_angle = None
+        relevant_search_map = db.exec(
+            select(SearchMap)
+            .join(TiltSeries, TiltSeries.search_map_id == SearchMap.id)
+            .where(TiltSeries.tag == proc_file.tag)
+            .where(TiltSeries.session_id == session_id)
+            .where(TiltSeries.rsync_source == proc_file.group_tag)
+        ).one_or_none()
+        if relevant_search_map:
+            lamella_angle = relevant_search_map.angle
+
         zocalo_message: dict = {
             "recipes": [recipe_name],
             "parameters": {
@@ -1012,6 +1019,7 @@ async def request_tomography_preprocessing(
                     else proc_file.gain_ref
                 ),
                 "fm_int_file": proc_file.eer_fractionation_file,
+                "lamella_angle": lamella_angle,
             },
         }
         if murfey.server._transport_object:
@@ -1066,6 +1074,13 @@ def register_completed_tilt_series(
         ):
             ts.processing_requested = True
             db.add(ts)
+
+            lamella_angle = None
+            if ts.search_map_id:
+                relevant_search_map = db.exec(
+                    select(SearchMap).where(SearchMap.id == ts.search_map_id)
+                ).one()
+                lamella_angle = relevant_search_map.angle
 
             collected_ids = db.exec(
                 select(
@@ -1131,6 +1146,7 @@ def register_completed_tilt_series(
                     "search_map_id": ts.search_map_id,
                     "x_location": ts.x_location,
                     "y_location": ts.y_location,
+                    "lamella_angle": lamella_angle,
                 },
             }
             if murfey.server._transport_object:
