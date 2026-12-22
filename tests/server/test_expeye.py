@@ -1,7 +1,66 @@
 from unittest import mock
 
 from murfey.server import expeye
-from murfey.util.models import FoilHoleParameters
+from murfey.util.models import FoilHoleParameters, GridSquareParameters
+
+
+@mock.patch("murfey.server.expeye.requests.post")
+def test_insert_grid_squares(mock_post):
+    mock_post().json.return_value = [
+        {"gridSquareLabel": 1001, "gridSquareId": 1},
+        {"gridSquareLabel": 2002, "gridSquareId": 2},
+    ]
+    expeye.EXPEYE_TOKEN = "expeye"
+    expeye.EXPEYE_URL = "http://expeye:1000"
+
+    grid_square_group = {
+        i * 1000 + i: GridSquareParameters(
+            tag="session_tag",
+            image="/path/to/image",
+            sample=1,
+            x_location_scaled=5,
+            y_location_scaled=23,
+            x_stage_position=1.5,
+            y_stage_position=-1.5,
+            readout_area_x=5760,
+            readout_area_y=4092,
+            thumbnail_size_x=1024,
+            thumbnail_size_y=512,
+            height_scaled=20,
+            width_scaled=30,
+            pixel_size=1e-6,
+            angle=25,
+            collection_mode="mode",
+        )
+        for i in range(1, 3)
+    }
+
+    # Check this would have updated ispyb
+    expeye_return = expeye.insert_grid_squares(1, grid_square_group)
+    assert expeye_return[1001] == 1
+    assert expeye_return[2002] == 2
+
+    mock_post.assert_any_call(
+        "http://expeye:1000/atlas/1/grid-squares",
+        json=[
+            {
+                "gridSquareLabel": gs_name,
+                "gridSquareImage": "/path/to/image",
+                "pixelLocationX": 5,
+                "pixelLocationY": 23,
+                "height": 20,
+                "width": 30,
+                "angle": 25,
+                "stageLocationX": 1.5,
+                "stageLocationY": -1.5,
+                "pixelSize": 1e-6 * 5760 / 1024,
+                "mode": "mode",
+            }
+            for gs_name in [1001, 2002]
+        ],
+        headers={"Authorization": "Bearer expeye"},
+    )
+    expeye.EXPEYE_TOKEN = ""
 
 
 @mock.patch("murfey.server.expeye.requests.post")
