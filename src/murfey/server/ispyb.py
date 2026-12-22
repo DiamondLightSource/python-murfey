@@ -190,7 +190,7 @@ class TransportManager:
                     dataCollectionGroupId=dcg_id,
                     atlasImage=atlas_parameters.image,
                     pixelSize=atlas_parameters.pixel_size,
-                    atlasType="ROI",
+                    atlasType=atlas_parameters.atlas_type,
                     cassetteSlot=atlas_parameters.cassette_slot,
                     mode=atlas_parameters.mode,
                 )
