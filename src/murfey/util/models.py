@@ -99,6 +99,13 @@ Models related to the FIB workflow.
 """
 
 
+class Sample(BaseModel):
+    sample_group_id: int
+    sample_id: int
+    subsample_id: int
+    image_path: Optional[Path] = None
+
+
 class StagePositionValues(BaseModel):
     # Coordinates are in metres
     x: float | None = None

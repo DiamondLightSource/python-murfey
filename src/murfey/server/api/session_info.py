@@ -32,7 +32,7 @@ from murfey.server.api.session_shared import (
     get_upstream_file as _get_upstream_file,
     remove_session_by_id,
 )
-from murfey.server.ispyb import DB as ispyb_db, get_all_ongoing_visits
+from murfey.server.ispyb import get_all_ongoing_visits
 from murfey.server.murfey_db import murfey_db
 from murfey.util import sanitise
 from murfey.util.config import get_machine_config
@@ -47,13 +47,20 @@ router = APIRouter(
 )
 
 
-@router.get("/health/")
-def health_check(db=ispyb_db):
-    conn = db.connection()
-    conn.close()
+@router.get("/instruments/{instrument_name}/health/")
+def health_check(instrument_name: MurfeyInstrumentName):
+    try:
+        get_all_ongoing_visits(instrument_name)
+        ispyb_connection = True
+    except Exception:
+        ispyb_connection = False
+    if murfey.server._transport_object:
+        rabbitmq_connection = murfey.server._transport_object.transport.is_connected()
+    else:
+        rabbitmq_connection = False
     return {
-        "ispyb_connection": True,
-        "rabbitmq_connection": murfey.server._transport_object.transport.is_connected(),
+        "ispyb_connection": ispyb_connection,
+        "rabbitmq_connection": rabbitmq_connection,
     }
 
 
@@ -76,18 +83,16 @@ def check_smartem_availability(instrument_name: str):
 
 
 @router.get("/instruments/{instrument_name}/visits_raw", response_model=list[Visit])
-def get_current_visits(instrument_name: MurfeyInstrumentName, db=ispyb_db):
+def get_current_visits(instrument_name: MurfeyInstrumentName):
     logger.debug(
         f"Received request to look up ongoing visits for {sanitise(instrument_name)}"
     )
-    return get_all_ongoing_visits(instrument_name, db)
+    return get_all_ongoing_visits(instrument_name)
 
 
 @router.get("/instruments/{instrument_name}/visits/")
-def all_visit_info(
-    instrument_name: MurfeyInstrumentName, request: Request, db=ispyb_db
-):
-    visits = get_all_ongoing_visits(instrument_name, db)
+def all_visit_info(instrument_name: MurfeyInstrumentName, request: Request):
+    visits = get_all_ongoing_visits(instrument_name)
 
     if visits:
         return_query = [
